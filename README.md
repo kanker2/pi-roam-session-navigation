@@ -8,10 +8,10 @@ This is a fork of [Alexander01998/pi-roam-tree](https://github.com/Alexander0199
 
 ## Installation
 
-In Pi Roam 1.10, open **Plugins → Add plugin** and enter `git:github.com/kanker2/session-navigation`, or run:
+In Pi Roam 1.10, open **Plugins → Add plugin** and enter `git:github.com/kanker2/pi-roam-session-navigation`, or run:
 
 ```sh
-pi-roam plugin install git:github.com/kanker2/session-navigation
+pi-roam plugin install git:github.com/kanker2/pi-roam-session-navigation
 ```
 
 Git on the machine running Pi Roam must have read access to this repository. If you already installed the plugin from a local folder, keep that installation rather than adding a second copy.
@@ -20,7 +20,7 @@ Git on the machine running Pi Roam must have read access to this repository. If 
 
 In the main conversation, send `/tree` by itself, press the branch button in the composer, or choose **Open session tree…** in the command palette. The command opens a sheet instead of sending a prompt to the model.
 
-- Each row starts with its time. The panel opens on **your prompts** of the current path. The blue path leads to **Current**. Select a row to preview it. Save a label to find that point later, from the preview or with the pin at the end of the row; clear the label to remove it.
+- Each row starts with its time. The panel opens on **your prompts** of the current path. The blue path leads to **Current**. A dot inside a ring marks a branch tip. Select a row to preview it. Save a label to find that point later, from the preview or with the pin at the end of the row; clear the label to remove it.
 - The switch at the bottom right changes between the **chat outline** (only the current path) and the **full tree**. In the full tree, rows follow time order and each branch has its own column. The current branch is always the leftmost one. **Show current** moves to the tip, or its closest entry shown, without changing the view.
 - The icons at the bottom left select **User messages** (person), **Messages** (person and assistant) or **All entries** (with tools). The **Labeled** and **Tips** switches show only those entries, in place of the selected view. **Tips** is there in the full tree only.
 - Colours show who speaks: you, the **assistant**, **other users** and **tool calls**. A legend names them, and the **Current branch**, in every view except your prompts only.

@@ -296,6 +296,7 @@ function Browser(props: BrowserProps) {
 								className={styles.row}
 								data-cursor={focused ? "" : undefined}
 								data-path={active ? "" : undefined}
+								data-tip={model.tips.has(p.id) ? "" : undefined}
 							>
 								{/* A column of its own, empty without a time, so that the nodes stay aligned. */}
 								<time className={styles.clock}>{p.time ? time(p.time) : null}</time>

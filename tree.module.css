@@ -248,6 +248,13 @@ div:has(> .browser) {
 	height: 7px;
 	background: var(--node);
 }
+/* A branch tip: a dot inside a ring. */
+.row[data-tip] .dot::after {
+	width: 5px;
+	height: 5px;
+	outline: 1.5px solid var(--node);
+	outline-offset: 2px;
+}
 .row:has([aria-current]) .dot::after {
 	box-shadow: 0 0 0 4px color-mix(in srgb, var(--blue) 10%, transparent);
 	width: 9px;
