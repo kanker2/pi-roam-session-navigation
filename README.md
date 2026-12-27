@@ -4,12 +4,14 @@
 
 For research, you can keep a prompt and its final answer verbatim while replacing the intervening tool calls and results with a [branch summary](#bringing-research-back).
 
+This is a fork of [Alexander01998/pi-roam-tree](https://github.com/Alexander01998/pi-roam-tree) with a different panel.
+
 ## Installation
 
-In Pi Roam 1.10, open **Plugins → Add plugin** and enter `git:github.com/Alexander01998/pi-roam-tree`, or run:
+In Pi Roam 1.10, open **Plugins → Add plugin** and enter `git:github.com/kanker2/session-navigation`, or run:
 
 ```sh
-pi-roam plugin install git:github.com/Alexander01998/pi-roam-tree
+pi-roam plugin install git:github.com/kanker2/session-navigation
 ```
 
 Git on the machine running Pi Roam must have read access to this repository. If you already installed the plugin from a local folder, keep that installation rather than adding a second copy.
@@ -18,12 +20,15 @@ Git on the machine running Pi Roam must have read access to this repository. If 
 
 In the main conversation, send `/tree` by itself, press the branch button in the composer, or choose **Open session tree…** in the command palette. The command opens a sheet instead of sending a prompt to the model.
 
-- The blue path leads to **Current**. Select a row to preview it. Save a label to find that point later; clear the label to remove it.
+- The panel opens on **your prompts** of the current path. The blue path leads to **Current**. Select a row to preview it. Save a label to find that point later; clear the label to remove it.
+- The switch at the bottom right changes between the **chat outline** (only the current path) and the **full tree**. In the full tree, rows follow time order and each branch has its own column. The current branch is always the leftmost one. **Show current** goes back to the tip.
+- The icons at the bottom left select **User messages** (person), **Messages** (person and assistant) or **All entries** (with tools). The **Tips** and **Labeled** switches show only those entries, in place of the selected view.
+- Colours show who speaks: you, the **assistant**, **other users** and **tool calls**. A legend names them, and the **Current branch**, in every view except your prompts only.
 - Pick an **assistant answer** to continue after it. A plain jump to an existing tip resumes it. Picking an earlier point forks the conversation, leaving its old continuation available.
-- Choose **All entries** to see tool calls. Each step shows the arguments and results together. Jumping there includes the saved results without rerunning anything. Parallel calls from one assistant message share a single jump point after the last result. An **Error** is a recorded result; **Incomplete** means the step isn’t safe to jump to.
+- Select **All entries** to see tool calls. Each step shows the arguments and results together. Jumping there includes the saved results without rerunning anything. Parallel calls from one assistant message share a single jump point after the last result. An **Error** is a recorded result; **Incomplete** means the step isn’t safe to jump to.
 - Pick a **prompt** to choose where to branch. **Edit prompt** branches just before it and opens its text and mentions in the composer without sending them. With a summary, the branch starts just after the original prompt instead. Select **Session start** for an empty history.
-- Search entry snippets, labels, or `#` followed by an entry number. Filter by prompts, labels, branch tips, or all entries (including tools). Use the chevrons to fold branches and **Show current** to reset the view. Refresh to see changes made while the sheet was open.
-- Use ↑/↓ and Page Up/Down to move, Enter to preview, Ctrl+O to cycle filters, and ←/→ on a focused fork to collapse/expand it.
+- Search entry snippets, labels, or `#` followed by an entry number. The number of entries shown is next to the search field. Use the chevrons to fold the side branches of a fork. Refresh to see changes made while the sheet was open.
+- Use ↑/↓ and Page Up/Down to move, Enter to preview, Ctrl+O to cycle views, and ←/→ on a focused fork to collapse/expand it.
 
 Reading requires session Read access; changing labels or switching paths requires Configure. Wait for in-progress turns, queued work, and compaction to finish before jumping. Subagent conversations are not part of this tree.
 
@@ -31,7 +36,7 @@ If an older jump left a call marked **Interrupted**, it cut the history between 
 
 ## Bringing research back
 
-1. Open `/tree` and select your research **prompt** in the default **Messages** view.
+1. Open `/tree` and select your research **prompt** in the default view.
 2. Check **Keep this prompt and summarize what follows**. Optionally enter a focus such as “Keep the sources and remaining uncertainties.”
 3. Check **Keep last answer verbatim**, confirm the preview is the answer you want, and press **Summarize & jump**.
 
