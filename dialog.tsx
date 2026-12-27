@@ -179,6 +179,8 @@ function Browser(props: BrowserProps) {
 		setFolded(next);
 		setCursor(id);
 	}
+	// The entry whose label is being written in its row.
+	const [naming, setNaming] = useState<number>();
 	function choose(node: Point) {
 		setCursor(node.id);
 		select(node.id);
@@ -261,10 +263,10 @@ function Browser(props: BrowserProps) {
 				{(
 					[
 						["me", "me"],
+						["branch", "currentBranch"],
 						["answer", "answer"],
 						["other-user", "otherUser"],
 						["tool", "tools"],
-						["branch", "currentBranch"],
 					] as const
 				).map(([key, label]) => (
 					<li key={key} data-tone={key}>
@@ -315,8 +317,17 @@ function Browser(props: BrowserProps) {
 									className={styles.indent}
 									style={{ width: `${column(line.depth) - column(line.lane)}em` }}
 								/>
+								{naming === p.id && props.edit ? (
+									<LabelRow
+										point={p}
+										edit={props.edit}
+										saveLabel={props.saveLabel}
+										close={() => setNaming(undefined)}
+									/>
+								) : null}
 								<button
 									type="button"
+									hidden={naming === p.id}
 									data-point={p.id}
 									ref={focused ? current : undefined}
 									tabIndex={focused ? 0 : -1}
@@ -353,6 +364,18 @@ function Browser(props: BrowserProps) {
 										) : null}
 									</span>
 								</button>
+								{props.edit && p.id !== 0 && naming !== p.id ? (
+									<button
+										type="button"
+										className={styles.pin}
+										data-on={p.label ? "" : undefined}
+										aria-label={t("label")}
+										title={t("label")}
+										onClick={() => setNaming(p.id)}
+									>
+										<KeepIcon />
+									</button>
+								) : null}
 							</div>
 						);
 					})
@@ -493,6 +516,67 @@ function unmark(text: string) {
 						.replace(/(^|\s)#{1,6}\s+/g, "$1"),
 		)
 		.join("");
+}
+// Enter or the check saves, an empty name removes the label, Escape leaves it as it was.
+function LabelRow({
+	point,
+	edit,
+	saveLabel,
+	close,
+}: {
+	point: Point;
+	edit: NonNullable<BrowserProps["edit"]>;
+	saveLabel: BrowserProps["saveLabel"];
+	close: () => void;
+}) {
+	const { t } = useMessages(messages);
+	const [label, setLabel] = useState(point.label ?? "");
+	const save = useAction(edit);
+	const input = useRef<HTMLInputElement>(null);
+	useLayoutEffect(() => input.current?.focus(), []);
+	async function apply() {
+		const value = label.trim();
+		if (value === (point.label ?? "")) return close();
+		const result = await save.run((ctx) => edit.label({ id: point.labelId ?? point.id, label: value }, ctx));
+		if (result.kind !== "done") return;
+		saveLabel(point, value);
+		close();
+	}
+	return (
+		<div className={styles.naming}>
+			<div className={styles.toolbar}>
+				<label className={styles.search}>
+					<KeepIcon />
+					<input
+						ref={input}
+						aria-label={t("label")}
+						placeholder={t("label")}
+						maxLength={LABEL_MAX}
+						disabled={save.pending}
+						value={label}
+						onChange={(e) => setLabel(e.target.value)}
+						onKeyDown={(e) => {
+							if (e.nativeEvent.isComposing || (e.key !== "Enter" && e.key !== "Escape")) return;
+							e.preventDefault();
+							e.stopPropagation();
+							if (e.key === "Enter") void apply();
+							else close();
+						}}
+					/>
+				</label>
+				<IconButton
+					hierarchy="tertiary"
+					title={t("save")}
+					aria-label={t("save")}
+					disabled={save.pending}
+					onClick={apply}
+				>
+					<CheckIcon />
+				</IconButton>
+			</div>
+			{save.error ? <ErrorLine text={save.error} /> : null}
+		</div>
+	);
 }
 function PointTitle({ point }: { point: Point }) {
 	const { t } = useMessages(messages);

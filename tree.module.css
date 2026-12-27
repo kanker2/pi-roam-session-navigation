@@ -181,6 +181,41 @@ div:has(> .browser) {
 	border-radius: 8px;
 	cursor: pointer;
 }
+/* The pin of each row: faint until the entry has a label. */
+.pin {
+	flex: none;
+	align-self: center;
+	display: grid;
+	place-items: center;
+	width: 30px;
+	height: 36px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--muted);
+	opacity: 0.45;
+	cursor: pointer;
+}
+.pin svg {
+	width: 14px;
+	height: 14px;
+}
+.pin[data-on],
+.pin:hover,
+.pin:focus-visible {
+	opacity: 1;
+}
+.pin[data-on] {
+	color: var(--blue);
+}
+.naming {
+	flex: 1;
+	min-width: 0;
+	padding-block: 4px;
+}
+.entry[hidden] {
+	display: none;
+}
 .entry {
 	padding: 9px 5px 9px 10px;
 	display: flex;
@@ -351,8 +386,8 @@ div:has(> .browser) {
 }
 .modes svg,
 .views svg {
-	width: 18px;
-	height: 18px;
+	width: 14px;
+	height: 14px;
 }
 /* "Show current" is the shared Button: as small as the legend, like its neighbours. */
 .controls .column > button:not([role]) {
@@ -409,8 +444,8 @@ div:has(> .browser) {
 	display: flex;
 	align-items: center;
 	gap: 3px;
-	min-height: 36px;
-	padding: 0 10px;
+	min-height: 28px;
+	padding: 0 9px;
 	border: 0;
 	border-left: 1px solid var(--border);
 	background: transparent;

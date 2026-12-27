@@ -143,6 +143,14 @@ it("shows only tips or labeled entries while their switch is on", async (t) => {
 	assert.ok(!screen.queryByText("Research"), "prompt shown");
 });
 
+it("labels an entry from its row", async (t) => {
+	const { user, screen } = await render(t, true);
+	await user.click(screen.getAllByRole("button", { name: "Label this point" })[0]!);
+	await user.type(screen.getByRole("textbox", { name: "Label this point" }), "Start here{Enter}");
+	assert.ok(await screen.findByText("Start here"));
+	assert.ok(!screen.queryByRole("textbox", { name: "Label this point" }), "input still open");
+});
+
 it("does not offer a jump on an unpaired call", async (t) => {
 	const { user, screen } = await render(
 		t,
