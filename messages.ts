@@ -21,7 +21,7 @@ export const messages = plugin.messages({
 		refresh: "Refresh tree",
 		messages: "Messages",
 		noTools: "No tools",
-		users: "Prompts",
+		users: "User prompts",
 		labeled: "Labeled",
 		tips: "Branch tips",
 		all: "All entries",

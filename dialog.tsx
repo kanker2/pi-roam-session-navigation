@@ -93,16 +93,17 @@ function Browser(props: BrowserProps) {
 	const tone = useTone();
 	const me = useMe();
 	const name = me?.kind === "person" ? me.name : undefined;
-	const [filter, setFilter] = useState<Filter>("messages");
+	const [filter, setFilter] = useState<Filter>("users");
 	const [search, setSearch] = useState("");
 	const [folded, setFolded] = useState(new Set<number>());
 	const [selected, select] = useState<number>();
 	const [cursor, setCursor] = useState(model.tip);
 	const rows = useMemo(() => lines(model, filter, search, folded), [model, filter, search, folded]);
-	const index = Math.max(
-		0,
-		rows.findIndex((r) => r.point.id === cursor),
-	);
+	// A hidden cursor (the tip, when only prompts show) falls back to its closest visible ancestor.
+	const shown = new Map(rows.map((r, i) => [r.point.id, i]));
+	let near = model.points.get(cursor ?? -1);
+	while (near && !shown.has(near.id)) near = model.points.get(near.parent);
+	const index = (near && shown.get(near.id)) ?? 0;
 	const here = rows[index]?.point;
 	const current = useRef<HTMLButtonElement>(null);
 	const list = useRef<HTMLDivElement>(null);
@@ -119,9 +120,10 @@ function Browser(props: BrowserProps) {
 		}
 		current.current?.scrollIntoView?.({ block: "nearest" });
 	}, [selected, here]);
-	function reset() {
+	// "Clear filters" goes back to the prompts; "Show current" needs the messages, where the tip shows.
+	function reset(to: Filter = "users") {
 		setSearch("");
-		setFilter("messages");
+		setFilter(to);
 		setFolded(new Set());
 		setCursor(model.tip);
 		current.current?.scrollIntoView?.({ block: "center" });
@@ -218,7 +220,7 @@ function Browser(props: BrowserProps) {
 				>
 					{filters.map((f) => (
 						<option key={f} value={f}>
-							{f === "users" && name ? `${t("user")} (${name})` : t(f)}
+							{t(f)}
 						</option>
 					))}
 				</select>
@@ -232,7 +234,7 @@ function Browser(props: BrowserProps) {
 				) : rows.length === 0 ? (
 					<div className={styles.empty}>
 						{t("none")}{" "}
-						<Button hierarchy="tertiary" onClick={reset}>
+						<Button hierarchy="tertiary" onClick={() => reset()}>
 							{t("reset")}
 						</Button>
 					</div>
@@ -311,11 +313,16 @@ function Browser(props: BrowserProps) {
 			</div>
 			<div className={styles.foot}>
 				<span>{t("count", rows.length, model.tips.size)}</span>
-				<Button hierarchy="tertiary" density="compact" onClick={reset} iconStart={<CallSplitIcon />}>
+				<Button
+					hierarchy="tertiary"
+					density="compact"
+					onClick={() => reset("messages")}
+					iconStart={<CallSplitIcon />}
+				>
 					{t("locate")}
 				</Button>
 			</div>
-			<ul className={styles.legend}>
+			<ul className={styles.legend} hidden={filter === "users"}>
 				{(
 					[
 						["me", "user"],
