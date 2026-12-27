@@ -98,8 +98,6 @@ function Browser(props: BrowserProps) {
 	const { model, reload } = props;
 	const { t } = useMessages(messages);
 	const tone = useTone();
-	const me = useMe();
-	const name = me?.kind === "person" ? me.name : undefined;
 	const [filter, setFilter] = useState<Filter>("users");
 	const [search, setSearch] = useState("");
 	// The chat outline is the tree cut down to the path from the start to the current tip.
@@ -262,7 +260,7 @@ function Browser(props: BrowserProps) {
 			<ul className={styles.legend} hidden={filter === "users" && !only.length}>
 				{(
 					[
-						["me", "user"],
+						["me", "me"],
 						["answer", "answer"],
 						["other-user", "otherUser"],
 						["tool", "tools"],
@@ -270,7 +268,7 @@ function Browser(props: BrowserProps) {
 					] as const
 				).map(([key, label]) => (
 					<li key={key} data-tone={key}>
-						{(key === "me" && name) || t(label)}
+						{t(label)}
 					</li>
 				))}
 			</ul>

@@ -31,6 +31,7 @@ export const messages = plugin.messages({
 		user: "Prompt",
 		answer: "Assistant",
 		tool: "Tool call",
+		me: "User",
 		otherUser: "Other users",
 		tools: "Tool calls",
 		currentBranch: "Current branch",
