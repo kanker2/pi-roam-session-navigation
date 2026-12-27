@@ -288,6 +288,9 @@
 	background: var(--hover);
 	border-radius: 8px;
 }
+.prose {
+	white-space: normal;
+}
 .saved {
 	gap: 4px;
 }

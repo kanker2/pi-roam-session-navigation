@@ -125,7 +125,10 @@ export function describe(entry: EntryRecord, detail = false, outputs?: ReadonlyM
 		case "user": {
 			const author = inputAuthor(entry);
 			if (author && author.kind !== "person") return row("other", inputText(entry, m.content));
-			return { ...row("user", inputText(entry, m.content)), ...(author ? { by: author.person, byName: author.name } : {}) };
+			return {
+				...row("user", inputText(entry, m.content)),
+				...(author ? { by: author.person, byName: author.name } : {}),
+			};
 		}
 		case "assistant": {
 			if (answer(entry)) return row("answer", words(m.content));

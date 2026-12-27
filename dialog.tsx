@@ -1,3 +1,4 @@
+import { Markdown } from "@earendil-works/elanor-markdown/react";
 import { Button, IconButton } from "@earendil-works/elanor-react";
 import { type SessionId, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
@@ -297,7 +298,7 @@ function Browser(props: BrowserProps) {
 										{p.text ? (
 											<span className={styles.snippet} data-tone={tone(p)}>
 												{tone(p) === "other-user" ? <strong>{p.byName} </strong> : null}
-												{p.text}
+												{isProse(p) ? unmark(p.text) : p.text}
 											</span>
 										) : null}
 										{p.time ? <time>{time(p.time)}</time> : null}
@@ -365,6 +366,24 @@ function useTone() {
 		if (role === "answer") return "answer";
 		if (role === "tool" || role === "result") return "tool";
 	};
+}
+// Tool steps and system prompts stay as written: commands and output must not change.
+const isProse = ({ role }: Point) => role !== "tool" && role !== "result" && role !== "system";
+// The one-line snippet drops Markdown marks; code spans keep their content untouched.
+function unmark(text: string) {
+	return text
+		.split(/`([^`]*)`/)
+		.map((part, i) =>
+			i % 2
+				? part
+				: part
+						.replace(/```\w*/g, "")
+						.replace(/\[([^\]]+)\]\([^)\s]+\)/g, "$1")
+						.replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, "$1")
+						.replace(/(?<![\w*])\*(?=[^\s*])([^*]+)(?<=\S)\*(?![\w*])/g, "$1")
+						.replace(/(^|\s)#{1,6}\s+/g, "$1"),
+		)
+		.join("");
 }
 function PointTitle({ point }: { point: Point }) {
 	const { t } = useMessages(messages);
@@ -467,9 +486,16 @@ function Details({ point, model, source, read, edit, onJump, saveLabel, back, re
 				{point.time ? <time className={styles.when}>{new Date(point.time).toLocaleString()}</time> : null}
 			</div>
 			{preview.error ? <ErrorLine text={preview.error} /> : null}
-			{!start ? (
-				<div className={styles.preview}>{text ?? (preview.pending ? t("previewing") : point.text)}</div>
-			) : null}
+			{!start
+				? (() => {
+						const body = text ?? (preview.pending ? t("previewing") : point.text);
+						return (
+							<div className={isProse(point) ? `${styles.preview} ${styles.prose}` : styles.preview}>
+								{isProse(point) ? <Markdown text={body} /> : body}
+							</div>
+						);
+					})()
+				: null}
 			{!start && edit ? (
 				<div className={styles.toolbar}>
 					<label className={styles.search}>
