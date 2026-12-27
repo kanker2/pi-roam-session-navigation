@@ -291,6 +291,36 @@
 .prose {
 	white-space: normal;
 }
+.modes {
+	display: flex;
+	flex-shrink: 0;
+	border: 1px solid var(--border);
+	border-radius: 9px;
+	overflow: hidden;
+}
+.modes button {
+	display: grid;
+	place-items: center;
+	width: 36px;
+	min-height: 36px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--muted);
+	cursor: pointer;
+}
+.modes button[aria-pressed="true"] {
+	background: var(--hover);
+	color: var(--blue);
+}
+.modes svg {
+	width: 18px;
+	height: 18px;
+}
+/* The split arrows of the chat's button, pointing down like the outline arrow. */
+.modes button:last-child svg {
+	transform: rotate(180deg);
+}
 .saved {
 	gap: 4px;
 }

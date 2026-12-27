@@ -17,6 +17,8 @@ export const messages = plugin.messages({
 		previewing: "Loading preview…",
 		unavailable: "The tree is unavailable.",
 		filter: "Show entries",
+		outline: "Chat outline",
+		tree: "Full tree",
 		search: "Search tree",
 		refresh: "Refresh tree",
 		messages: "Messages",

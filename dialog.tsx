@@ -4,6 +4,7 @@ import { type SessionId, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	ArrowBackIcon,
+	ArrowDownwardIcon,
 	CallSplitIcon,
 	CheckIcon,
 	ChevronRightIcon,
@@ -95,10 +96,19 @@ function Browser(props: BrowserProps) {
 	const name = me?.kind === "person" ? me.name : undefined;
 	const [filter, setFilter] = useState<Filter>("users");
 	const [search, setSearch] = useState("");
+	// The chat outline is the tree cut down to the path from the start to the current tip.
+	const [mode, setMode] = useState<"outline" | "tree">("outline");
+	const view = useMemo(
+		() =>
+			mode === "tree"
+				? model
+				: { ...model, points: new Map([...model.points].filter(([id]) => model.active.has(id))) },
+		[model, mode],
+	);
 	const [folded, setFolded] = useState(new Set<number>());
 	const [selected, select] = useState<number>();
 	const [cursor, setCursor] = useState(model.tip);
-	const rows = useMemo(() => lines(model, filter, search, folded), [model, filter, search, folded]);
+	const rows = useMemo(() => lines(view, filter, search, folded), [view, filter, search, folded]);
 	// A hidden cursor (the tip, when only prompts show) falls back to its closest visible ancestor.
 	const shown = new Map(rows.map((r, i) => [r.point.id, i]));
 	let near = model.points.get(cursor ?? -1);
@@ -224,6 +234,20 @@ function Browser(props: BrowserProps) {
 						</option>
 					))}
 				</select>
+				<div className={styles.modes}>
+					{(["outline", "tree"] as const).map((m) => (
+						<button
+							key={m}
+							type="button"
+							aria-pressed={mode === m}
+							aria-label={t(m)}
+							title={t(m)}
+							onClick={() => setMode(m)}
+						>
+							{m === "outline" ? <ArrowDownwardIcon /> : <CallSplitIcon />}
+						</button>
+					))}
+				</div>
 				<IconButton hierarchy="tertiary" title={t("refresh")} aria-label={t("refresh")} onClick={reload}>
 					<RefreshIcon />
 				</IconButton>
