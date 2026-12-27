@@ -101,10 +101,13 @@ export type Line = {
 	last: boolean;
 	incoming: boolean;
 	outgoing: boolean;
+	/** The column where the current branch passes by the side branches of this row. */
+	trunk?: number;
 };
 
 // Elide filtered steps, not their children. Indent only at forks so the width
-// stays bounded through thousands of turns. Both walks are iterative.
+// stays bounded through thousands of turns. The current branch never indents: the
+// others hang from it, above its continuation. Both walks are iterative.
 export function lines(model: Model, filter: Filter | Filter[], search: string, folded: Set<number>): Line[] {
 	const words = search.toLowerCase().trim().split(/\s+/).filter(Boolean);
 	const children = new Map<number, Point[]>();
@@ -134,23 +137,32 @@ export function lines(model: Model, filter: Filter | Filter[], search: string, f
 	}
 	const stack: Line[] = [];
 	const result: Line[] = [];
-	function push(parent: number, depth: number, rails: number[]) {
-		const group = children.get(parent) ?? [];
-		const split = group.length > 1 && parent !== -1;
+	function push(parent: number, depth: number, rails: number[], trunk?: number) {
+		let group = children.get(parent) ?? [];
+		const onPath = parent === -1 || model.active.has(parent);
+		const main = onPath ? group.find((p) => model.active.has(p.id)) : undefined;
+		// The current branch goes last; folding its fork hides only the others.
+		if (main) group = folded.has(parent) && !words.length ? [main] : [...group.filter((p) => p !== main), main];
 		for (let i = group.length - 1; i >= 0; i--) {
 			const point = group[i]!;
-			const last = i === group.length - 1;
+			const next = children.get(point.id);
+			const side = onPath && point !== main && (parent !== -1 || !!main);
+			const split = parent !== -1 && (side || (!onPath && group.length > 1));
 			stack.push({
 				point,
-				depth: depth + Number(split),
+				depth: depth + Number(split || side),
 				rails,
 				split,
-				last,
-				fork: (children.get(point.id)?.length ?? 0) > 1,
+				last: !main && i === group.length - 1,
+				fork: (next?.length ?? 0) > 1,
 				incoming: parent !== -1 && !split,
 				outgoing:
-					children.has(point.id) &&
-					(children.get(point.id)?.length === 1 || !folded.has(point.id) || words.length > 0),
+					!!next &&
+					(next.length === 1 ||
+						!folded.has(point.id) ||
+						words.length > 0 ||
+						(model.active.has(point.id) && next.some((p) => model.active.has(p.id)))),
+				trunk: side && main && parent !== -1 ? depth : trunk,
 			});
 		}
 	}
@@ -159,7 +171,12 @@ export function lines(model: Model, filter: Filter | Filter[], search: string, f
 		const line = stack.pop()!;
 		result.push(line);
 		if (line.outgoing)
-			push(line.point.id, line.depth, line.split && !line.last ? [...line.rails, line.depth - 1] : line.rails);
+			push(
+				line.point.id,
+				line.depth,
+				line.split && !line.last ? [...line.rails, line.depth - 1] : line.rails,
+				line.trunk,
+			);
 	}
 	return result;
 }

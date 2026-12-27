@@ -137,6 +137,9 @@ div:has(> .browser) {
 	bottom: 0;
 	border-left: 1.5px solid var(--line);
 }
+.graph i[data-trunk] {
+	border-left-color: color-mix(in srgb, var(--blue) 46%, transparent);
+}
 .elbow::after {
 	content: "";
 	position: absolute;

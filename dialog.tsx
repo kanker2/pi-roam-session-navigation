@@ -422,17 +422,22 @@ function time(value: number) {
 	return new Date(value).toDateString() === new Date().toDateString() ? clock.format(value) : date.format(value);
 }
 
-function Graph({ line: { rails, depth, split, last } }: { line: Line }) {
+function Graph({ line: { rails, depth, split, last, trunk } }: { line: Line }) {
 	const lanes = Math.min(depth, 7);
 	return (
 		<span aria-hidden="true" className={styles.graph} style={{ width: `${lanes}em` }}>
 			{rails
 				.filter((x) => x < lanes)
 				.map((x) => (
-					<i key={x} style={{ left: `${x}em` }} />
+					<i key={x} data-trunk={x === trunk ? "" : undefined} style={{ left: `${x}em` }} />
 				))}
 			{split ? (
-				<i className={styles.elbow} data-last={last ? "" : undefined} style={{ left: `${lanes - 1}em` }} />
+				<i
+					className={styles.elbow}
+					data-last={last ? "" : undefined}
+					data-trunk={lanes - 1 === trunk ? "" : undefined}
+					style={{ left: `${lanes - 1}em` }}
+				/>
 			) : null}
 		</span>
 	);
