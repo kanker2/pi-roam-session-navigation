@@ -20,6 +20,17 @@
 	flex-direction: column;
 	gap: 12px;
 }
+/* The list gives up height (when the legend shows, or on a short screen), so the panel never scrolls. */
+div:has(> .browser) {
+	display: flex;
+	flex-direction: column;
+}
+.browser {
+	min-height: 0;
+}
+.browser > .list {
+	flex: 0 1 auto;
+}
 .toolbar,
 .foot,
 .meta,
