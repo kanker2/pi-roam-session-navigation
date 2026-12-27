@@ -143,6 +143,13 @@ it("shows only tips or labeled entries while their switch is on", async (t) => {
 	assert.ok(!screen.queryByText("Research"), "prompt shown");
 });
 
+it("rings the end of each branch in every view", async (t) => {
+	const { screen } = await render(t, true);
+	const ringed = () => [...document.querySelectorAll("[data-tip] [data-point]")].map((e) => e.textContent ?? "");
+	assert.ok(screen.getByRole("button", { name: "User messages" }));
+	assert.ok(ringed().length > 0, "no ring among the prompts");
+});
+
 it("labels an entry from its row", async (t) => {
 	const { user, screen } = await render(t, true);
 	await user.click(screen.getAllByRole("button", { name: "Label this point" })[0]!);

@@ -107,6 +107,8 @@ export type Line = {
 	activeUp: boolean;
 	activeDown: boolean;
 	fork: boolean;
+	/** No entry shown comes after this one. */
+	end: boolean;
 };
 
 // Elide filtered steps, not their children. Rows are in the order of time; columns
@@ -200,6 +202,7 @@ export function lines(model: Model, filter: Filter | Filter[], search: string, f
 		activeUp: false,
 		activeDown: false,
 		fork: (children.get(point.id)?.length ?? 0) > 1,
+		end: !children.has(point.id),
 	}));
 	const rowOf = new Map(kept.map((p, i) => [p.id, i]));
 	const add = (list: number[], lane: number) => {

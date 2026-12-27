@@ -118,6 +118,12 @@ function Browser(props: BrowserProps) {
 		() => lines(view, only.length ? only : filter, search, folded),
 		[view, filter, only, search, folded],
 	);
+	// The ends of the branches in the selected view. A branch tip can be an entry the
+	// view leaves out (an answer, among prompts): the last one shown takes its ring.
+	const ends = useMemo(
+		() => new Set(lines(view, filter, "", new Set()).flatMap((l) => (l.end ? [l.point.id] : []))),
+		[view, filter],
+	);
 	const count = (extra: Extra) =>
 		[...view.points.values()].filter((p) => !view.hidden.has(p.id) && matches(p, extra, view)).length;
 	// A hidden cursor (the tip, when only prompts show) falls back to its closest visible ancestor.
@@ -296,7 +302,7 @@ function Browser(props: BrowserProps) {
 								className={styles.row}
 								data-cursor={focused ? "" : undefined}
 								data-path={active ? "" : undefined}
-								data-tip={model.tips.has(p.id) ? "" : undefined}
+								data-tip={model.tips.has(p.id) || ends.has(p.id) ? "" : undefined}
 							>
 								{/* A column of its own, empty without a time, so that the nodes stay aligned. */}
 								<time className={styles.clock}>{p.time ? time(p.time) : null}</time>
