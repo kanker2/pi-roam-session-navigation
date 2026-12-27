@@ -234,20 +234,19 @@ function Browser(props: BrowserProps) {
 						</option>
 					))}
 				</select>
-				<div className={styles.modes}>
-					{(["outline", "tree"] as const).map((m) => (
-						<button
-							key={m}
-							type="button"
-							aria-pressed={mode === m}
-							aria-label={t(m)}
-							title={t(m)}
-							onClick={() => setMode(m)}
-						>
-							{m === "outline" ? <ArrowDownwardIcon /> : <CallSplitIcon />}
-						</button>
-					))}
-				</div>
+				<button
+					type="button"
+					role="switch"
+					className={styles.modes}
+					aria-checked={mode === "tree"}
+					aria-label={t("tree")}
+					title={t(mode)}
+					onClick={() => setMode(mode === "tree" ? "outline" : "tree")}
+				>
+					<ArrowDownwardIcon />
+					<span />
+					<CallSplitIcon />
+				</button>
 				<IconButton hierarchy="tertiary" title={t("refresh")} aria-label={t("refresh")} onClick={reload}>
 					<RefreshIcon />
 				</IconButton>

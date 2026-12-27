@@ -66,7 +66,7 @@ async function render(t: TestContext, editable: boolean, data = rows) {
 	await page.user.selectOptions(page.screen.getByRole("combobox"), "messages");
 	// The chat outline opens first and leaves other branches out.
 	assert.equal(page.screen.queryByText("Other branch"), null);
-	await page.user.click(page.screen.getByRole("button", { name: "Full tree" }));
+	await page.user.click(page.screen.getByRole("switch", { name: "Full tree" }));
 	return { ...page, asked };
 }
 

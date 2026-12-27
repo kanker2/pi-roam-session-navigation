@@ -294,31 +294,47 @@
 .modes {
 	display: flex;
 	flex-shrink: 0;
-	border: 1px solid var(--border);
-	border-radius: 9px;
-	overflow: hidden;
-}
-.modes button {
-	display: grid;
-	place-items: center;
-	width: 36px;
-	min-height: 36px;
-	padding: 0;
+	align-items: center;
+	gap: 6px;
+	min-height: 38px;
+	padding: 0 4px;
 	border: 0;
 	background: transparent;
 	color: var(--muted);
 	cursor: pointer;
 }
-.modes button[aria-pressed="true"] {
-	background: var(--hover);
-	color: var(--blue);
-}
 .modes svg {
 	width: 18px;
 	height: 18px;
 }
+/* The switch: a track with a knob that moves to the active side. */
+.modes span {
+	position: relative;
+	width: 32px;
+	height: 18px;
+	border-radius: 9px;
+	background: var(--border);
+}
+.modes span::after {
+	content: "";
+	position: absolute;
+	top: 2px;
+	left: 2px;
+	width: 14px;
+	height: 14px;
+	border-radius: 50%;
+	background: var(--blue);
+	transition: transform 0.15s;
+}
+.modes[aria-checked="true"] span::after {
+	transform: translateX(14px);
+}
+.modes[aria-checked="false"] svg:first-child,
+.modes[aria-checked="true"] svg:last-child {
+	color: var(--blue);
+}
 /* The split arrows of the chat's button, pointing down like the outline arrow. */
-.modes button:last-child svg {
+.modes svg:last-child {
 	transform: rotate(180deg);
 }
 .saved {
