@@ -15,7 +15,7 @@ export type Model = {
 };
 /** The views of the selector. Branch tips and labels are switches that take its place. */
 export const filters = ["users", "messages", "all"] as const;
-export const extras = ["tips", "labeled"] as const;
+export const extras = ["labeled", "tips"] as const;
 export type Extra = (typeof extras)[number];
 export type Filter = (typeof filters)[number] | Extra;
 

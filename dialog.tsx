@@ -363,26 +363,29 @@ function Browser(props: BrowserProps) {
 			<div className={styles.controls}>
 				<div className={styles.column}>
 					<div className={styles.extras}>
-						{extras.map((extra) => {
-							const on = only.includes(extra);
-							const n = count(extra);
-							return (
-								<button
-									key={extra}
-									type="button"
-									role="switch"
-									className={styles.extra}
-									aria-checked={on}
-									aria-label={t(extra)}
-									title={t(extra)}
-									disabled={!on && !n}
-									onClick={() => flip(extra)}
-								>
-									<span className={styles.track} />
-									{t(extra === "tips" ? "tipsShort" : "labeled")}: {n}
-								</button>
-							);
-						})}
+						{/* The outline has one branch, so one tip: only the tree offers them. */}
+						{extras
+							.filter((extra) => mode === "tree" || extra !== "tips")
+							.map((extra) => {
+								const on = only.includes(extra);
+								const n = count(extra);
+								return (
+									<button
+										key={extra}
+										type="button"
+										role="switch"
+										className={styles.extra}
+										aria-checked={on}
+										aria-label={t(extra)}
+										title={t(extra)}
+										disabled={!on && !n}
+										onClick={() => flip(extra)}
+									>
+										<span className={styles.track} />
+										{t(extra === "tips" ? "tipsShort" : "labeled")}: {n}
+									</button>
+								);
+							})}
 					</div>
 					<fieldset className={styles.views} data-off={only.length ? "" : undefined}>
 						<legend className={styles.hidden}>{t("filter")}</legend>
@@ -410,7 +413,11 @@ function Browser(props: BrowserProps) {
 						aria-checked={mode === "tree"}
 						aria-label={t("tree")}
 						title={t(mode)}
-						onClick={() => setMode(mode === "tree" ? "outline" : "tree")}
+						onClick={() => {
+							setMode(mode === "tree" ? "outline" : "tree");
+							// Its switch goes away with the tree: do not leave it on unseen.
+							setOnly(only.filter((x) => x !== "tips"));
+						}}
 					>
 						<ArrowDownwardIcon />
 						<span className={styles.track} />
