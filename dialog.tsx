@@ -404,6 +404,9 @@ function Browser(props: BrowserProps) {
 					</fieldset>
 				</div>
 				<div className={styles.column}>
+					<Button hierarchy="tertiary" density="compact" onClick={locate} iconStart={<CallSplitIcon />}>
+						{t("locate")}
+					</Button>
 					<button
 						type="button"
 						role="switch"
@@ -417,13 +420,11 @@ function Browser(props: BrowserProps) {
 							setOnly(only.filter((x) => x !== "tips"));
 						}}
 					>
+						<span>{t("mode")}:</span>
 						<ArrowDownwardIcon />
 						<span className={styles.track} />
 						<CallSplitIcon />
 					</button>
-					<Button hierarchy="tertiary" density="compact" onClick={locate} iconStart={<CallSplitIcon />}>
-						{t("locate")}
-					</Button>
 				</div>
 			</div>
 		</div>

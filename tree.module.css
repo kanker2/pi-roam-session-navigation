@@ -339,7 +339,7 @@ div:has(> .browser) {
 	background: transparent;
 	color: var(--muted);
 	font: inherit;
-	font-size: 12px;
+	font-size: 11px;
 	cursor: pointer;
 }
 .extra[aria-checked="true"] {
@@ -353,6 +353,14 @@ div:has(> .browser) {
 .views svg {
 	width: 18px;
 	height: 18px;
+}
+/* "Show current" is the shared Button: as small as the legend, like its neighbours. */
+.controls .column > button:not([role]) {
+	font-size: 11px;
+}
+.controls .column > button:not([role]) svg {
+	width: 14px;
+	height: 14px;
 }
 /* A switch: a track with a knob that moves to the right when on. */
 .track {
@@ -381,7 +389,7 @@ div:has(> .browser) {
 [aria-checked="true"] .track::after {
 	transform: translateX(14px);
 }
-.modes[aria-checked="false"] svg:first-child,
+.modes[aria-checked="false"] svg:first-of-type,
 .modes[aria-checked="true"] svg:last-child {
 	color: var(--blue);
 }

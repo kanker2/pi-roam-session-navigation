@@ -32,6 +32,7 @@ export const messages = plugin.messages({
 		answer: "Assistant",
 		tool: "Tool call",
 		me: "User",
+		mode: "Mode",
 		otherUser: "Other users",
 		tools: "Tool calls",
 		currentBranch: "Current branch",
