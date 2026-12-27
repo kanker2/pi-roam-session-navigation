@@ -299,7 +299,7 @@ function Browser(props: BrowserProps) {
 										) : null}
 										{p.text ? (
 											<span className={styles.snippet} data-tone={tone(p)}>
-												{tone(p) === "other-user" ? <strong>{p.byName} </strong> : null}
+												{tone(p) === "other-user" ? <strong>{p.byName}: </strong> : null}
 												{isProse(p) ? unmark(p.text) : p.text}
 											</span>
 										) : null}
