@@ -124,6 +124,16 @@ div:has(> .browser) {
 .row[data-cursor] {
 	background: color-mix(in srgb, var(--blue) 10%, transparent);
 }
+.clock {
+	align-self: center;
+	flex: none;
+	width: 52px;
+	color: var(--muted);
+	font-size: 11px;
+	text-align: right;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
 .graph {
 	position: relative;
 	flex-shrink: 0;
@@ -224,7 +234,6 @@ div:has(> .browser) {
 .meta strong {
 	font-weight: 550;
 }
-.meta time,
 .when {
 	margin-left: auto;
 	white-space: nowrap;
@@ -489,7 +498,7 @@ div:has(> .browser) {
 [data-tone="tool"] {
 	color: color-mix(in srgb, var(--semantic-color-text-secondary) 60%, transparent);
 }
-/* One line per entry: tags, then the text, then the time. */
+/* One line per entry: tags, then the text. */
 .meta .snippet {
 	flex: 1;
 	min-width: 0;
@@ -523,7 +532,7 @@ div:has(> .browser) {
 	margin: 0;
 	padding: 0;
 	list-style: none;
-	font-size: 12px;
+	font-size: 11px;
 }
 .legend[hidden] {
 	display: none;

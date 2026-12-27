@@ -124,10 +124,13 @@ function Browser(props: BrowserProps) {
 		[...view.points.values()].filter((p) => !view.hidden.has(p.id) && matches(p, extra, view)).length;
 	// A hidden cursor (the tip, when only prompts show) falls back to its closest visible ancestor.
 	const shown = new Map(rows.map((r, i) => [r.point.id, i]));
-	let near = model.points.get(cursor ?? -1);
 	// The start point is its own parent: stop there.
-	while (near && !shown.has(near.id)) near = near.id ? model.points.get(near.parent) : undefined;
-	const index = (near && shown.get(near.id)) ?? 0;
+	function visible(id: number) {
+		let near = model.points.get(id);
+		while (near && !shown.has(near.id)) near = near.id ? model.points.get(near.parent) : undefined;
+		return near && shown.get(near.id);
+	}
+	const index = visible(cursor ?? -1) ?? 0;
 	const here = rows[index]?.point;
 	const current = useRef<HTMLButtonElement>(null);
 	const list = useRef<HTMLDivElement>(null);
@@ -144,10 +147,17 @@ function Browser(props: BrowserProps) {
 		}
 		current.current?.scrollIntoView?.({ block: "nearest" });
 	}, [selected, here]);
-	// "Clear filters" goes back to the prompts; "Show current" needs the messages, where the tip shows.
-	function reset(to: Filter = "users") {
+	// "Show current" keeps the view: it goes to the tip, or to its closest entry shown.
+	function locate() {
+		const row = rows[visible(model.tip) ?? 0];
+		if (!row) return;
+		setCursor(row.point.id);
+		list.current?.querySelector(`[data-point="${row.point.id}"]`)?.scrollIntoView?.({ block: "center" });
+	}
+	// "Clear filters" goes back to the prompts.
+	function reset() {
 		setSearch("");
-		setFilter(to);
+		setFilter("users");
 		setOnly([]);
 		setFolded(new Set());
 		setCursor(model.tip);
@@ -270,7 +280,7 @@ function Browser(props: BrowserProps) {
 				) : rows.length === 0 ? (
 					<div className={styles.empty}>
 						{t("none")}{" "}
-						<Button hierarchy="tertiary" onClick={() => reset()}>
+						<Button hierarchy="tertiary" onClick={reset}>
 							{t("reset")}
 						</Button>
 					</div>
@@ -287,6 +297,8 @@ function Browser(props: BrowserProps) {
 								data-cursor={focused ? "" : undefined}
 								data-path={active ? "" : undefined}
 							>
+								{/* A column of its own, empty without a time, so that the nodes stay aligned. */}
+								<time className={styles.clock}>{p.time ? time(p.time) : null}</time>
 								<Graph line={line} />
 								{line.fork && !search.trim() ? (
 									<button
@@ -341,7 +353,6 @@ function Browser(props: BrowserProps) {
 												{isProse(p) ? unmark(p.text) : p.text}
 											</span>
 										) : null}
-										{p.time ? <time>{time(p.time)}</time> : null}
 									</span>
 								</button>
 							</div>
@@ -405,12 +416,7 @@ function Browser(props: BrowserProps) {
 						<span className={styles.track} />
 						<CallSplitIcon />
 					</button>
-					<Button
-						hierarchy="tertiary"
-						density="compact"
-						onClick={() => reset("messages")}
-						iconStart={<CallSplitIcon />}
-					>
+					<Button hierarchy="tertiary" density="compact" onClick={locate} iconStart={<CallSplitIcon />}>
 						{t("locate")}
 					</Button>
 				</div>

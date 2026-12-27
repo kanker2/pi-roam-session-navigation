@@ -20,8 +20,8 @@ Git on the machine running Pi Roam must have read access to this repository. If 
 
 In the main conversation, send `/tree` by itself, press the branch button in the composer, or choose **Open session tree…** in the command palette. The command opens a sheet instead of sending a prompt to the model.
 
-- The panel opens on **your prompts** of the current path. The blue path leads to **Current**. Select a row to preview it. Save a label to find that point later; clear the label to remove it.
-- The switch at the bottom right changes between the **chat outline** (only the current path) and the **full tree**. In the full tree, rows follow time order and each branch has its own column. The current branch is always the leftmost one. **Show current** goes back to the tip.
+- Each row starts with its time. The panel opens on **your prompts** of the current path. The blue path leads to **Current**. Select a row to preview it. Save a label to find that point later; clear the label to remove it.
+- The switch at the bottom right changes between the **chat outline** (only the current path) and the **full tree**. In the full tree, rows follow time order and each branch has its own column. The current branch is always the leftmost one. **Show current** moves to the tip, or its closest entry shown, without changing the view.
 - The icons at the bottom left select **User messages** (person), **Messages** (person and assistant) or **All entries** (with tools). The **Tips** and **Labeled** switches show only those entries, in place of the selected view.
 - Colours show who speaks: you, the **assistant**, **other users** and **tool calls**. A legend names them, and the **Current branch**, in every view except your prompts only.
 - Pick an **assistant answer** to continue after it. A plain jump to an existing tip resumes it. Picking an earlier point forks the conversation, leaving its old continuation available.
