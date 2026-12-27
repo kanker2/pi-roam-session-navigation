@@ -22,6 +22,7 @@ export const messages = plugin.messages({
 		messages: "Messages",
 		users: "User messages",
 		tips: "Branch tips",
+		labeled: "Labeled",
 		all: "All entries",
 		start: "Session start",
 		user: "Prompt",
