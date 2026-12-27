@@ -7,6 +7,7 @@
 - Colour entries by who speaks, with a legend. Add "Tips" and "Labeled" switches.
 - Show the time left of each node. "Show current" keeps the selected view.
 - Label an entry from its row in the tree.
+- Show messages (yours and the assistant's) by default.
 - Draw branch tips as a dot inside a ring.
 - With a summary, jumping to a prompt keeps it in history and puts the summary immediately after it. Without a summary, the prompt still opens for editing.
 

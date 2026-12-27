@@ -98,7 +98,7 @@ function Browser(props: BrowserProps) {
 	const { model, reload } = props;
 	const { t } = useMessages(messages);
 	const tone = useTone();
-	const [filter, setFilter] = useState<Filter>("users");
+	const [filter, setFilter] = useState<Filter>("messages");
 	const [search, setSearch] = useState("");
 	// The chat outline is the tree cut down to the path from the start to the current tip.
 	const [mode, setMode] = useState<"outline" | "tree">("outline");
@@ -158,10 +158,10 @@ function Browser(props: BrowserProps) {
 		setCursor(row.point.id);
 		list.current?.querySelector(`[data-point="${row.point.id}"]`)?.scrollIntoView?.({ block: "center" });
 	}
-	// "Clear filters" goes back to the prompts.
+	// "Clear filters" goes back to the messages.
 	function reset() {
 		setSearch("");
-		setFilter("users");
+		setFilter("messages");
 		setOnly([]);
 		setFolded(new Set());
 		setCursor(model.tip);

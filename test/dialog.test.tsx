@@ -61,9 +61,8 @@ async function render(t: TestContext, editable: boolean, data = rows) {
 	t.after(() => page.close(ctx));
 	page.render(<TreeDialog session={session} source={source} onJump={() => {}} />);
 	await page.screen.findByText("Research");
-	// Only prompts show at first; the tests work on the messages view.
-	assert.equal(page.screen.queryByText("The finding"), null);
-	await page.user.click(page.screen.getByRole("button", { name: "Messages" }));
+	// Messages, of users and Pi, show at first.
+	assert.ok(page.screen.getByText("The finding"));
 	// The chat outline opens first and leaves other branches out.
 	assert.equal(page.screen.queryByText("Other branch"), null);
 	await page.user.click(page.screen.getByRole("switch", { name: "Full tree" }));
