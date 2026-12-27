@@ -379,7 +379,7 @@ function Browser(props: BrowserProps) {
 									onClick={() => flip(extra)}
 								>
 									<span className={styles.track} />
-									{t(extra === "tips" ? "tipsShort" : "labeled")} {n}
+									{t(extra === "tips" ? "tipsShort" : "labeled")}: {n}
 								</button>
 							);
 						})}
