@@ -25,6 +25,7 @@ export const messages = plugin.messages({
 		users: "User messages",
 		tips: "Branch tips",
 		labeled: "Labeled",
+		tipsShort: "Tips",
 		all: "All entries",
 		start: "Session start",
 		user: "Prompt",
@@ -49,8 +50,7 @@ export const messages = plugin.messages({
 		fold: "Collapse branches",
 		unfold: "Expand branches",
 		back: "Tree",
-		count: (shown: number, tips: number) =>
-			`${shown} ${shown === 1 ? "entry" : "entries"} · ${tips} ${tips === 1 ? "tip" : "tips"}`,
+		count: (shown: number) => `${shown} ${shown === 1 ? "entry" : "entries"}`,
 		label: "Label this point",
 		save: "Save",
 		remove: "Remove",

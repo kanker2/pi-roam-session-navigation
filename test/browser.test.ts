@@ -89,6 +89,17 @@ it(
 		await b.type(field, "/tree");
 		await b.wait(`document.querySelector('[data-suggestion="tree"]')`);
 		await b.enter();
+		// The panel opens on the prompts of the current path; the test works on the full tree.
+		await b.wait(`document.querySelectorAll('[data-point]').length>=1`);
+		await b.settled(sheet);
+		await shot("default");
+		const view = async (name: string) => {
+			await b.wait(`document.querySelector('${sheet} [aria-label="Full tree"]')`);
+			await b.evaluate(
+				`{const t=document.querySelector('${sheet} [aria-label="Full tree"]');if(t.getAttribute('aria-checked')==='false')t.click();document.querySelector('${sheet} button[aria-label="${name}"]').click();}`,
+			);
+		};
+		await view("Messages");
 		await b.wait(`document.querySelectorAll('[data-point]').length>=5`);
 		await b.settled(sheet);
 		await shot("list");
@@ -115,6 +126,8 @@ it(
 		// The same /tree command also works with the phone's send button.
 		await b.type(field, "/tree");
 		await b.click("[data-composer-send]");
+		await b.wait(`document.querySelector('[data-point]')`);
+		await view("Messages");
 		await b.wait(`document.querySelector('[data-point][aria-current]')`);
 		await b.settled(sheet);
 		await shot("mobile");
@@ -130,10 +143,7 @@ it(
 		await b.click("[data-composer-send]");
 		await b.wait(has("Computed answer."));
 		await b.click(launcher);
-		await b.wait(`document.querySelector('[data-point][aria-current]')`);
-		await b.evaluate(
-			`{const el=document.querySelector('${sheet} select');el.value='all';el.dispatchEvent(new Event('change',{bubbles:true}));}`,
-		);
+		await view("All entries");
 		const calls = `[...document.querySelectorAll('[data-point]')].filter(el=>el.innerText.includes('Tool call'))`;
 		await b.wait(`${calls}.length===1`);
 		assert.equal(await b.evaluate(has("Tool result")), false);
@@ -156,6 +166,7 @@ it(
 		await b.click("[data-composer-send]");
 		await b.wait(has("Findings from the paper."));
 		await b.click(launcher);
+		await view("Messages");
 		await b.wait(`document.querySelector('[data-point][aria-current]')`);
 		await b.evaluate(
 			`[...document.querySelectorAll('[data-point]')].find(el=>el.innerText.includes('Read the paper.')).click()`,
@@ -175,6 +186,7 @@ it(
 		assert.doesNotMatch(transcript.slice(prompt, answer), /Ran a script|Raw paper contents|Interrupted/);
 		assert.equal(await b.evaluate(`document.querySelector('${field}').innerText.trim()`), "");
 		await b.click(launcher);
+		await view("Messages");
 		await b.wait(`document.querySelector('[data-point][aria-current]')`);
 		await b.evaluate(
 			`[...document.querySelectorAll('[data-point]')].find(el=>el.innerText.includes('Verbatim research product.')&&!el.hasAttribute('aria-current')).click()`,
@@ -182,6 +194,7 @@ it(
 		await press("Jump here");
 		await b.wait(`${has("Research question")} && !document.querySelector('${sheet}')`);
 		await b.click(launcher);
+		await view("Messages");
 		await b.wait(`document.querySelector('[data-point][aria-current]')`);
 		await b.evaluate(
 			`[...document.querySelectorAll('[data-point]')].find(el=>el.innerText.includes('Research question')).click()`,

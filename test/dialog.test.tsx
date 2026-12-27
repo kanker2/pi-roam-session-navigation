@@ -63,7 +63,7 @@ async function render(t: TestContext, editable: boolean, data = rows) {
 	await page.screen.findByText("Research");
 	// Only prompts show at first; the tests work on the messages view.
 	assert.equal(page.screen.queryByText("The finding"), null);
-	await page.user.selectOptions(page.screen.getByRole("combobox"), "messages");
+	await page.user.click(page.screen.getByRole("button", { name: "Messages" }));
 	// The chat outline opens first and leaves other branches out.
 	assert.equal(page.screen.queryByText("Other branch"), null);
 	await page.user.click(page.screen.getByRole("switch", { name: "Full tree" }));
@@ -76,7 +76,7 @@ it("filters, folds and selects a sibling with the last answer from the source br
 	await user.click(screen.getByLabelText("Collapse branches"));
 	assert.equal(screen.queryByText("Other branch"), null);
 	await user.click(screen.getByLabelText("Expand branches"));
-	await user.selectOptions(screen.getByRole("combobox"), "all");
+	await user.click(screen.getByRole("button", { name: "All entries" }));
 	assert.ok(screen.getByText("read paper.md → pages"));
 	await user.type(screen.getByRole("searchbox"), "return");
 	assert.equal(screen.queryByText("The finding"), null);
@@ -96,7 +96,7 @@ it("shows a single searchable step, including an old call label, and jumps to it
 		rows.map((r) => (r.id === 6 ? { ...r, label: "My source" } : r)),
 	);
 	assert.ok(screen.getByText("My source"));
-	await user.selectOptions(screen.getByRole("combobox"), "all");
+	await user.click(screen.getByRole("button", { name: "All entries" }));
 	assert.equal(screen.getAllByText("Tool call").length, 1);
 	assert.equal(screen.queryByText("Tool result"), null);
 	assert.equal(screen.queryByText("Incomplete"), null);
@@ -130,13 +130,26 @@ it("switches a prompt between editing and keeping it with a summary in the defau
 	]);
 });
 
+it("shows only tips or labeled entries while their switch is on", async (t) => {
+	const { user, screen } = await render(t, true);
+	await user.click(screen.getByRole("switch", { name: "Labeled" }));
+	assert.ok(screen.getByText("Return here"));
+	assert.ok(!screen.queryByText("Research"), "prompt shown");
+	await user.click(screen.getByRole("button", { name: "User messages" }));
+	assert.ok(screen.getByText("Research"));
+	await user.click(screen.getByRole("switch", { name: "Branch tips" }));
+	assert.ok(screen.getByText("The finding"));
+	assert.ok(screen.getByText("Other branch"));
+	assert.ok(!screen.queryByText("Research"), "prompt shown");
+});
+
 it("does not offer a jump on an unpaired call", async (t) => {
 	const { user, screen } = await render(
 		t,
 		true,
 		rows.filter((r) => r.id !== 7),
 	);
-	await user.selectOptions(screen.getByRole("combobox"), "all");
+	await user.click(screen.getByRole("button", { name: "All entries" }));
 	await user.click(screen.getByText("read"));
 	assert.ok(screen.getByText(/missing a call or result/));
 	assert.equal(screen.queryByText("Jump here"), null);

@@ -5,14 +5,17 @@ import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	ArrowBackIcon,
 	ArrowDownwardIcon,
+	BuildIcon,
 	CallSplitIcon,
 	CheckIcon,
 	ChevronRightIcon,
 	ErrorLine,
 	ExpandMoreIcon,
 	KeepIcon,
+	PersonIcon,
 	RefreshIcon,
 	SearchIcon,
+	SmartToyIcon,
 	useAction,
 	useHeld,
 	useMe,
@@ -25,12 +28,15 @@ import styles from "./tree.module.css";
 import {
 	departure,
 	type Editor,
+	type Extra,
+	extras,
 	type Filter,
 	filters,
 	type Line,
 	lines,
 	loadTree,
 	type Model,
+	matches,
 	type Point,
 	type Reader,
 } from "./tree.ts";
@@ -108,11 +114,19 @@ function Browser(props: BrowserProps) {
 	const [folded, setFolded] = useState(new Set<number>());
 	const [selected, select] = useState<number>();
 	const [cursor, setCursor] = useState(model.tip);
-	const rows = useMemo(() => lines(view, filter, search, folded), [view, filter, search, folded]);
+	// Switches that are on take the selector's place; with both, either kind shows.
+	const [only, setOnly] = useState<Extra[]>([]);
+	const rows = useMemo(
+		() => lines(view, only.length ? only : filter, search, folded),
+		[view, filter, only, search, folded],
+	);
+	const count = (extra: Extra) =>
+		[...view.points.values()].filter((p) => !view.hidden.has(p.id) && matches(p, extra, view)).length;
 	// A hidden cursor (the tip, when only prompts show) falls back to its closest visible ancestor.
 	const shown = new Map(rows.map((r, i) => [r.point.id, i]));
 	let near = model.points.get(cursor ?? -1);
-	while (near && !shown.has(near.id)) near = model.points.get(near.parent);
+	// The start point is its own parent: stop there.
+	while (near && !shown.has(near.id)) near = near.id ? model.points.get(near.parent) : undefined;
 	const index = (near && shown.get(near.id)) ?? 0;
 	const here = rows[index]?.point;
 	const current = useRef<HTMLButtonElement>(null);
@@ -134,9 +148,21 @@ function Browser(props: BrowserProps) {
 	function reset(to: Filter = "users") {
 		setSearch("");
 		setFilter(to);
+		setOnly([]);
 		setFolded(new Set());
 		setCursor(model.tip);
 		current.current?.scrollIntoView?.({ block: "center" });
+	}
+	function show(next: Filter) {
+		setFilter(next);
+		setOnly([]);
+		setCursor(model.tip);
+		setFolded(new Set());
+	}
+	function flip(extra: Extra) {
+		setOnly(only.includes(extra) ? only.filter((x) => x !== extra) : [...only, extra]);
+		setCursor(model.tip);
+		setFolded(new Set());
 	}
 	function toggle(id: number) {
 		const next = new Set(folded);
@@ -176,7 +202,7 @@ function Browser(props: BrowserProps) {
 				break;
 			case "o":
 				if (!event.ctrlKey) return;
-				setFilter(filters[(filters.indexOf(filter) + 1) % filters.length]!);
+				show(filters[(filters.indexOf(filter as (typeof filters)[number]) + 1) % filters.length]!);
 				break;
 			default:
 				return;
@@ -218,39 +244,25 @@ function Browser(props: BrowserProps) {
 						onKeyDown={key}
 					/>
 				</label>
-				<select
-					aria-label={t("filter")}
-					className={styles.select}
-					value={filter}
-					onChange={(e) => {
-						setFilter(e.target.value as Filter);
-						setCursor(model.tip);
-						setFolded(new Set());
-					}}
-				>
-					{filters.map((f) => (
-						<option key={f} value={f}>
-							{t(f)}
-						</option>
-					))}
-				</select>
-				<button
-					type="button"
-					role="switch"
-					className={styles.modes}
-					aria-checked={mode === "tree"}
-					aria-label={t("tree")}
-					title={t(mode)}
-					onClick={() => setMode(mode === "tree" ? "outline" : "tree")}
-				>
-					<ArrowDownwardIcon />
-					<span />
-					<CallSplitIcon />
-				</button>
+				<span className={styles.count}>{t("count", rows.length)}</span>
 				<IconButton hierarchy="tertiary" title={t("refresh")} aria-label={t("refresh")} onClick={reload}>
 					<RefreshIcon />
 				</IconButton>
 			</div>
+			<ul className={styles.legend} hidden={filter === "users" && !only.length}>
+				{(
+					[
+						["me", "user"],
+						["answer", "answer"],
+						["other-user", "otherUser"],
+						["tool", "tools"],
+					] as const
+				).map(([key, label]) => (
+					<li key={key} data-tone={key}>
+						{(key === "me" && name) || t(label)}
+					</li>
+				))}
+			</ul>
 			<div className={styles.list} ref={list}>
 				{model.points.size === 1 ? (
 					<p className={styles.empty}>{t("noEntries")}</p>
@@ -334,31 +346,72 @@ function Browser(props: BrowserProps) {
 					})
 				)}
 			</div>
-			<div className={styles.foot}>
-				<span>{t("count", rows.length, model.tips.size)}</span>
-				<Button
-					hierarchy="tertiary"
-					density="compact"
-					onClick={() => reset("messages")}
-					iconStart={<CallSplitIcon />}
-				>
-					{t("locate")}
-				</Button>
+			<div className={styles.controls}>
+				<div className={styles.column}>
+					<div className={styles.extras}>
+						{extras.map((extra) => {
+							const on = only.includes(extra);
+							const n = count(extra);
+							return (
+								<button
+									key={extra}
+									type="button"
+									role="switch"
+									className={styles.extra}
+									aria-checked={on}
+									aria-label={t(extra)}
+									title={t(extra)}
+									disabled={!on && !n}
+									onClick={() => flip(extra)}
+								>
+									<span className={styles.track} />
+									{t(extra === "tips" ? "tipsShort" : "labeled")} {n}
+								</button>
+							);
+						})}
+					</div>
+					<fieldset className={styles.views} data-off={only.length ? "" : undefined}>
+						<legend className={styles.hidden}>{t("filter")}</legend>
+						{filters.map((f) => (
+							<button
+								key={f}
+								type="button"
+								aria-pressed={!only.length && filter === f}
+								aria-label={t(f)}
+								title={t(f)}
+								onClick={() => show(f)}
+							>
+								<PersonIcon />
+								{f === "users" ? null : <SmartToyIcon />}
+								{f === "all" ? <BuildIcon /> : null}
+							</button>
+						))}
+					</fieldset>
+				</div>
+				<div className={styles.column}>
+					<button
+						type="button"
+						role="switch"
+						className={styles.modes}
+						aria-checked={mode === "tree"}
+						aria-label={t("tree")}
+						title={t(mode)}
+						onClick={() => setMode(mode === "tree" ? "outline" : "tree")}
+					>
+						<ArrowDownwardIcon />
+						<span className={styles.track} />
+						<CallSplitIcon />
+					</button>
+					<Button
+						hierarchy="tertiary"
+						density="compact"
+						onClick={() => reset("messages")}
+						iconStart={<CallSplitIcon />}
+					>
+						{t("locate")}
+					</Button>
+				</div>
 			</div>
-			<ul className={styles.legend} hidden={filter === "users"}>
-				{(
-					[
-						["me", "user"],
-						["answer", "answer"],
-						["other-user", "otherUser"],
-						["tool", "tools"],
-					] as const
-				).map(([key, label]) => (
-					<li key={key} data-tone={key}>
-						{(key === "me" && name) || t(label)}
-					</li>
-				))}
-			</ul>
 		</div>
 	);
 }

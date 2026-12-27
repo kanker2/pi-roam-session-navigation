@@ -13,8 +13,11 @@ export type Model = {
 	active: Set<number>;
 	hidden: Set<number>;
 };
-export const filters = ["all", "messages", "users", "tips", "labeled"] as const;
-export type Filter = (typeof filters)[number];
+/** The views of the selector. Branch tips and labels are switches that take its place. */
+export const filters = ["users", "messages", "all"] as const;
+export const extras = ["tips", "labeled"] as const;
+export type Extra = (typeof extras)[number];
+export type Filter = (typeof filters)[number] | Extra;
 
 // Snapshot the tips first: a long session can take several pages to load, and
 // another person's send midway must not silently change where our jump starts.
@@ -70,7 +73,7 @@ export function departure(model: Model, target: Point) {
 	return { common, last, count };
 }
 
-function matches(point: Point, filter: Filter, model: Model) {
+export function matches(point: Point, filter: Filter, model: Model) {
 	switch (filter) {
 		case "all":
 			return true;
@@ -102,15 +105,16 @@ export type Line = {
 
 // Elide filtered steps, not their children. Indent only at forks so the width
 // stays bounded through thousands of turns. Both walks are iterative.
-export function lines(model: Model, filter: Filter, search: string, folded: Set<number>): Line[] {
+export function lines(model: Model, filter: Filter | Filter[], search: string, folded: Set<number>): Line[] {
 	const words = search.toLowerCase().trim().split(/\s+/).filter(Boolean);
 	const children = new Map<number, Point[]>();
 	const shown = new Map<number, number>();
+	const wanted = [filter].flat();
 	for (const p of [...model.points.values()].sort((a, b) => a.id - b.id)) {
 		const parent = p.id === 0 ? -1 : (shown.get(p.parent) ?? -1);
 		if (
 			model.hidden.has(p.id) ||
-			!matches(p, filter, model) ||
+			!wanted.some((f) => matches(p, f, model)) ||
 			!words.every(
 				(w) =>
 					`${p.label ?? ""} ${p.text} #${p.id}`.toLowerCase().includes(w) ||

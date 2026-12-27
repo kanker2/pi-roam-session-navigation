@@ -36,7 +36,6 @@
 	outline: none;
 }
 .search,
-.select,
 .focus {
 	border: 1px solid var(--semantic-color-border-primary);
 	border-radius: 9px;
@@ -69,12 +68,7 @@
 	min-width: 0;
 	border: 0;
 }
-.select {
-	max-width: 39%;
-	cursor: pointer;
-}
 .search:focus-within,
-.select:focus-visible,
 .focus:focus-visible,
 .entry:focus-visible,
 .fold:focus-visible {
@@ -291,31 +285,70 @@
 .prose {
 	white-space: normal;
 }
-.modes {
-	display: flex;
+.count {
 	flex-shrink: 0;
+	color: var(--muted);
+	font-size: 12px;
+	white-space: nowrap;
+}
+/* Below the list: what shows on the left, how it shows on the right. */
+.controls {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	align-items: flex-start;
+	gap: 8px 12px;
+}
+.column {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 8px;
+}
+.column:last-child {
+	align-items: flex-end;
+	margin-left: auto;
+}
+.extras {
+	display: flex;
+	gap: 12px;
+}
+.modes,
+.extra {
+	display: flex;
 	align-items: center;
 	gap: 6px;
-	min-height: 38px;
-	padding: 0 4px;
+	min-height: 36px;
+	padding: 0;
 	border: 0;
 	background: transparent;
 	color: var(--muted);
+	font: inherit;
+	font-size: 12px;
 	cursor: pointer;
 }
-.modes svg {
+.extra[aria-checked="true"] {
+	color: var(--semantic-color-text-primary);
+}
+.extra:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+.modes svg,
+.views svg {
 	width: 18px;
 	height: 18px;
 }
-/* The switch: a track with a knob that moves to the active side. */
-.modes span {
+/* A switch: a track with a knob that moves to the right when on. */
+.track {
 	position: relative;
+	flex-shrink: 0;
 	width: 32px;
 	height: 18px;
 	border-radius: 9px;
 	background: var(--border);
 }
-.modes span::after {
+.track::after {
 	content: "";
 	position: absolute;
 	top: 2px;
@@ -323,10 +356,14 @@
 	width: 14px;
 	height: 14px;
 	border-radius: 50%;
-	background: var(--blue);
+	background: var(--muted);
 	transition: transform 0.15s;
 }
-.modes[aria-checked="true"] span::after {
+.modes .track::after,
+.extra[aria-checked="true"] .track::after {
+	background: var(--blue);
+}
+[aria-checked="true"] .track::after {
 	transform: translateX(14px);
 }
 .modes[aria-checked="false"] svg:first-child,
@@ -334,8 +371,38 @@
 	color: var(--blue);
 }
 /* The split arrows of the chat's button, pointing down like the outline arrow. */
-.modes svg:last-child {
+.modes svg:last-of-type {
 	transform: rotate(180deg);
+}
+.views {
+	display: flex;
+	margin: 0;
+	padding: 0;
+	border: 1px solid var(--border);
+	border-radius: 9px;
+	overflow: hidden;
+}
+.views button {
+	display: flex;
+	align-items: center;
+	gap: 3px;
+	min-height: 36px;
+	padding: 0 10px;
+	border: 0;
+	border-left: 1px solid var(--border);
+	background: transparent;
+	color: var(--muted);
+	cursor: pointer;
+}
+.views button:first-of-type {
+	border-left: 0;
+}
+.views button[aria-pressed="true"] {
+	background: color-mix(in srgb, var(--blue) 12%, transparent);
+	color: var(--blue);
+}
+.views[data-off] {
+	opacity: 0.5;
 }
 .saved {
 	gap: 4px;
@@ -466,11 +533,10 @@
 }
 @media (max-width: 47.99rem) {
 	.list {
-		max-height: calc(100dvh - 15rem);
+		max-height: calc(100dvh - 18rem);
 	}
 	.search input,
-	.focus,
-	.select {
+	.focus {
 		font-size: 16px;
 	}
 	.row {
@@ -485,10 +551,6 @@
 	.toolbar,
 	.meta {
 		gap: 5px;
-	}
-	.select {
-		max-width: 35%;
-		padding-inline: 5px;
 	}
 	.when {
 		white-space: normal;
