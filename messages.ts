@@ -29,6 +29,7 @@ export const messages = plugin.messages({
 		user: "Prompt",
 		answer: "Assistant",
 		tool: "Tool call",
+		otherUser: "Other users",
 		tools: "Tool calls",
 		result: "Tool result",
 		failed: "Error",

@@ -354,6 +354,64 @@
 .summary > div {
 	padding: 4px 5px 12px;
 }
+/* Who speaks, in the logo's colors. Tool steps are dimmed below everything else. */
+[data-tone="me"] {
+	color: var(--semantic-color-text-primary);
+}
+[data-tone="answer"] {
+	color: var(--semantic-color-logo-symbol-2);
+}
+[data-tone="other-user"] {
+	color: var(--semantic-color-logo-symbol-3);
+}
+[data-tone="tool"] {
+	color: color-mix(in srgb, var(--semantic-color-text-secondary) 60%, transparent);
+}
+/* One line per entry: tags, then the text, then the time. */
+.meta .snippet {
+	flex: 1;
+	min-width: 0;
+	font-size: 14px;
+}
+.meta .snippet[data-tone="tool"],
+.meta .snippet:not([data-tone]) {
+	font-size: 13px;
+}
+.meta .snippet:not([data-tone]) {
+	color: var(--semantic-color-text-primary);
+}
+.meta .tag,
+.meta .tip,
+.meta .current {
+	flex-shrink: 0;
+	max-width: 35%;
+}
+.hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+.legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 14px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	font-size: 12px;
+}
+.legend li::before {
+	content: "";
+	display: inline-block;
+	width: 8px;
+	height: 8px;
+	margin-right: 5px;
+	border-radius: 50%;
+	background: currentColor;
+}
 @media (max-width: 47.99rem) {
 	.list {
 		max-height: calc(100dvh - 15rem);

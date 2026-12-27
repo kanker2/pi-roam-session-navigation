@@ -30,6 +30,9 @@ const Row = obj({
 	role: oneOf("user", "answer", "tool", "result", "context", "system", "other", "summary"),
 	text: str(),
 	time: opt(int()),
+	// The person who sent a prompt, to tell the viewer's own apart from other people's.
+	by: opt(str()),
+	byName: opt(str()),
 	label: opt(Label),
 	// The last result represents the whole step. Keep the earlier IDs for ancestry, labels and search.
 	includes: opt(arr(Entry)),
@@ -46,7 +49,7 @@ export type Jump = Static<typeof Jump>;
 const Draft = obj({ text: str(), mentions: arr(PlacedMention) });
 export type Draft = Static<typeof Draft>;
 export const Tree = plugin.remote("tree", {
-	version: 2,
+	version: 4,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),

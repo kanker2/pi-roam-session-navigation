@@ -124,7 +124,8 @@ export function describe(entry: EntryRecord, detail = false, outputs?: ReadonlyM
 	switch (m.role) {
 		case "user": {
 			const author = inputAuthor(entry);
-			return row(author && author.kind !== "person" ? "other" : "user", inputText(entry, m.content));
+			if (author && author.kind !== "person") return row("other", inputText(entry, m.content));
+			return { ...row("user", inputText(entry, m.content)), ...(author ? { by: author.person, byName: author.name } : {}) };
 		}
 		case "assistant": {
 			if (answer(entry)) return row("answer", words(m.content));

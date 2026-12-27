@@ -13,6 +13,7 @@ import {
 	SearchIcon,
 	useAction,
 	useHeld,
+	useMe,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -88,6 +89,9 @@ type BrowserProps = Ready & { model: Model; reload: () => void; saveLabel: (poin
 function Browser(props: BrowserProps) {
 	const { model, reload } = props;
 	const { t } = useMessages(messages);
+	const tone = useTone();
+	const me = useMe();
+	const name = me?.kind === "person" ? me.name : undefined;
 	const [filter, setFilter] = useState<Filter>("messages");
 	const [search, setSearch] = useState("");
 	const [folded, setFolded] = useState(new Set<number>());
@@ -213,7 +217,7 @@ function Browser(props: BrowserProps) {
 				>
 					{filters.map((f) => (
 						<option key={f} value={f}>
-							{t(f)}
+							{f === "users" && name ? `${t("user")} (${name})` : t(f)}
 						</option>
 					))}
 				</select>
@@ -272,7 +276,13 @@ function Browser(props: BrowserProps) {
 									onClick={() => choose(p)}
 								>
 									<span className={styles.meta}>
-										<PointTitle point={p} />
+										{/* The colour says who speaks (see the legend); entries without one keep their name. */}
+										<span className={tone(p) ? styles.hidden : undefined}>
+											<strong>{t((p.includes?.length ?? 0) > 1 ? "tools" : p.role)}</strong>
+										</span>
+										{p.failed || incomplete(p) ? (
+											<span className={styles.tag}>{t(p.failed ? "failed" : "unpaired")}</span>
+										) : null}
 										{p.label ? (
 											<span className={styles.tag}>
 												<KeepIcon />
@@ -284,9 +294,14 @@ function Browser(props: BrowserProps) {
 												{p.id === model.tip ? t("current") : t("tip")}
 											</span>
 										) : null}
+										{p.text ? (
+											<span className={styles.snippet} data-tone={tone(p)}>
+												{tone(p) === "other-user" ? <strong>{p.byName} </strong> : null}
+												{p.text}
+											</span>
+										) : null}
 										{p.time ? <time>{time(p.time)}</time> : null}
 									</span>
-									{p.text ? <span className={styles.snippet}>{p.text}</span> : null}
 								</button>
 							</div>
 						);
@@ -299,6 +314,20 @@ function Browser(props: BrowserProps) {
 					{t("locate")}
 				</Button>
 			</div>
+			<ul className={styles.legend}>
+				{(
+					[
+						["me", "user"],
+						["answer", "answer"],
+						["other-user", "otherUser"],
+						["tool", "tools"],
+					] as const
+				).map(([key, label]) => (
+					<li key={key} data-tone={key}>
+						{(key === "me" && name) || t(label)}
+					</li>
+				))}
+			</ul>
 		</div>
 	);
 }
@@ -328,11 +357,21 @@ function Graph({ line: { rails, depth, split, last } }: { line: Line }) {
 function incomplete(point: Point) {
 	return (point.role === "tool" || point.role === "result") && !point.includes;
 }
+// A prompt without a recorded author counts as the viewer's own.
+function useTone() {
+	const me = useMe();
+	return ({ role, by }: Point) => {
+		if (role === "user") return by && me?.kind === "person" && by !== me.person ? "other-user" : "me";
+		if (role === "answer") return "answer";
+		if (role === "tool" || role === "result") return "tool";
+	};
+}
 function PointTitle({ point }: { point: Point }) {
 	const { t } = useMessages(messages);
+	const tone = useTone();
 	return (
 		<>
-			<strong>{t((point.includes?.length ?? 0) > 1 ? "tools" : point.role)}</strong>
+			<strong data-tone={tone(point)}>{t((point.includes?.length ?? 0) > 1 ? "tools" : point.role)}</strong>
 			{point.failed || incomplete(point) ? (
 				<span className={styles.tag}>{t(point.failed ? "failed" : "unpaired")}</span>
 			) : null}

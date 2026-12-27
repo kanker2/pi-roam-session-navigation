@@ -1,11 +1,3 @@
-> [!NOTE]
-> This plugin including the readme below is 100% vibeslop.
->
-> Human explanation of what this is: It's the /tree feature from Pi, ported to Pi Roam, including a web UI that works on your phone, multiplayer support (untested), and an option to keep your prompt and the agent's final answer, summarizing only the tool calls and thinking in between.
->
-> Screenshot:  
-> <img width="635" height="737" alt="image" src="https://github.com/user-attachments/assets/37cefc50-4cd5-4b5f-a821-f46179bcf7fc" />
-
 # Session tree
 
 `/tree` lets you go back to a point in a Pi Roam session, try another path, and return to an earlier one. It switches the session’s **main conversation for everyone**. It does not undo file changes, tool effects, or messages on other branches.
@@ -66,3 +58,11 @@ PI_ROAM_BROWSER_TESTS=1 CHROMIUM_BIN=/usr/bin/chromium npm test
 The browser test runs a separate Pi Roam server with a scripted model. Set `PI_TREE_SHOTS` to an existing directory to save desktop and phone screenshots. The harness tests exercise native forks, text preservation, long histories, cancellation, and concurrent sends.
 
 `worker.ts` serves session-scoped operations; `navigation.ts` and `summary.ts` use Durable transactions and a cancellable model task. `web.tsx` contributes the command, composer controls, and transcript renderer. Since this Roam version exposes completions but no plugin send hook, the exact command is handled by composer-scoped key and send-button listeners. Re-run the browser test when updating Roam’s composer.
+
+> [!NOTE]
+> This plugin including the readme below is 100% vibeslop.
+>
+> Human explanation of what this is: It's the /tree feature from Pi, ported to Pi Roam, including a web UI that works on your phone, multiplayer support (untested), and an option to keep your prompt and the agent's final answer, summarizing only the tool calls and thinking in between.
+>
+> Screenshot:  
+> <img width="635" height="737" alt="image" src="https://github.com/user-attachments/assets/37cefc50-4cd5-4b5f-a821-f46179bcf7fc" />
