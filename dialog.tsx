@@ -256,6 +256,7 @@ function Browser(props: BrowserProps) {
 						["answer", "answer"],
 						["other-user", "otherUser"],
 						["tool", "tools"],
+						["branch", "currentBranch"],
 					] as const
 				).map(([key, label]) => (
 					<li key={key} data-tone={key}>
@@ -285,8 +286,6 @@ function Browser(props: BrowserProps) {
 								className={styles.row}
 								data-cursor={focused ? "" : undefined}
 								data-path={active ? "" : undefined}
-								data-in={line.incoming ? "" : undefined}
-								data-out={line.outgoing ? "" : undefined}
 							>
 								<Graph line={line} />
 								{line.fork && !search.trim() ? (
@@ -302,6 +301,10 @@ function Browser(props: BrowserProps) {
 								) : (
 									<span className={styles.dot} />
 								)}
+								<span
+									className={styles.indent}
+									style={{ width: `${column(line.depth) - column(line.lane)}em` }}
+								/>
 								<button
 									type="button"
 									data-point={p.id}
@@ -422,23 +425,29 @@ function time(value: number) {
 	return new Date(value).toDateString() === new Date().toDateString() ? clock.format(value) : date.format(value);
 }
 
-function Graph({ line: { rails, depth, split, last, trunk } }: { line: Line }) {
-	const lanes = Math.min(depth, 7);
+// Deeper columns share the last one, so the text keeps some width.
+const column = (lane: number) => Math.min(lane, 7);
+function Graph({ line: { lane, up, down, link, activeUp, activeDown } }: { line: Line }) {
+	const at = column(lane);
+	const half = (side: "up" | "down", x: number, active: boolean) => (
+		<i
+			key={`${side}${x}`}
+			data-half={side}
+			data-node={column(x) === at ? "" : undefined}
+			data-active={x === 0 && active ? "" : undefined}
+			style={{ left: `${column(x)}em` }}
+		/>
+	);
 	return (
-		<span aria-hidden="true" className={styles.graph} style={{ width: `${lanes}em` }}>
-			{rails
-				.filter((x) => x < lanes)
-				.map((x) => (
-					<i key={x} data-trunk={x === trunk ? "" : undefined} style={{ left: `${x}em` }} />
-				))}
-			{split ? (
+		<span aria-hidden="true" className={styles.graph} style={{ width: `${at}em` }}>
+			{up.map((x) => half("up", x, activeUp))}
+			{down.map((x) => half("down", x, activeDown))}
+			{link === undefined ? null : (
 				<i
-					className={styles.elbow}
-					data-last={last ? "" : undefined}
-					data-trunk={lanes - 1 === trunk ? "" : undefined}
-					style={{ left: `${lanes - 1}em` }}
+					className={styles.link}
+					style={{ left: `${column(link)}em`, width: `calc(${at - column(link)}em - 5px)` }}
 				/>
-			) : null}
+			)}
 		</span>
 	);
 }

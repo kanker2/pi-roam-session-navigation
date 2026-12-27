@@ -108,11 +108,11 @@ div:has(> .browser) {
 	padding: 0 6px 0 10px;
 	border-radius: 8px;
 	--line: color-mix(in srgb, var(--muted) 32%, transparent);
+	--path: color-mix(in srgb, var(--blue) 46%, transparent);
 	--node: var(--muted);
 }
 .row[data-path] {
 	--node: var(--blue);
-	--line: color-mix(in srgb, var(--blue) 46%, transparent);
 }
 @media (hover: hover) {
 	.row:hover,
@@ -133,40 +133,32 @@ div:has(> .browser) {
 }
 .graph i {
 	position: absolute;
-	top: 0;
-	bottom: 0;
 	border-left: 1.5px solid var(--line);
 }
-.graph i[data-trunk] {
-	border-left-color: color-mix(in srgb, var(--blue) 46%, transparent);
-}
-.elbow::after {
-	content: "";
-	position: absolute;
-	left: 0;
-	top: 50%;
-	width: calc(1em - 5px);
-	border-top: 1.5px solid var(--line);
-}
-.graph .elbow[data-last] {
+.graph [data-half="up"] {
+	top: 0;
 	bottom: 50%;
 }
-.elbow[data-last]::after {
-	top: 100%;
-}
-.row[data-in] .graph::before,
-.row[data-out] .graph::after {
-	content: "";
-	position: absolute;
-	left: 100%;
-	height: calc(50% - 8px);
-	border-left: 1.5px solid var(--line);
-}
-.row[data-in] .graph::before {
-	top: 0;
-}
-.row[data-out] .graph::after {
+.graph [data-half="down"] {
+	top: 50%;
 	bottom: 0;
+}
+.graph [data-half="up"][data-node] {
+	bottom: calc(50% + 8px);
+}
+.graph [data-half="down"][data-node] {
+	top: calc(50% + 8px);
+}
+.graph [data-active] {
+	border-color: var(--path);
+}
+.graph .link {
+	top: 50%;
+	border-left: 0;
+	border-top: 1.5px solid var(--line);
+}
+.indent {
+	flex-shrink: 0;
 }
 .entry,
 .fold {
@@ -535,6 +527,9 @@ div:has(> .browser) {
 }
 .legend[hidden] {
 	display: none;
+}
+.legend [data-tone="branch"] {
+	color: var(--blue);
 }
 .legend li::before {
 	content: "";

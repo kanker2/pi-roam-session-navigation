@@ -94,20 +94,24 @@ export function matches(point: Point, filter: Filter, model: Model) {
 
 export type Line = {
 	point: Point;
+	/** The column of this entry's node; the current branch is column 0. */
+	lane: number;
+	/** The rightmost column with a node or a line: the text starts after it. */
 	depth: number;
-	rails: number[];
+	/** Columns with a line in the upper and in the lower half of the row. */
+	up: number[];
+	down: number[];
+	/** A side branch starts here, from the column `link` of its parent. */
+	link?: number;
+	/** The halves of column 0, and the link, that lead along the current path. */
+	activeUp: boolean;
+	activeDown: boolean;
 	fork: boolean;
-	split: boolean;
-	last: boolean;
-	incoming: boolean;
-	outgoing: boolean;
-	/** The column where the current branch passes by the side branches of this row. */
-	trunk?: number;
 };
 
-// Elide filtered steps, not their children. Indent only at forks so the width
-// stays bounded through thousands of turns. The current branch never indents: the
-// others hang from it, above its continuation. Both walks are iterative.
+// Elide filtered steps, not their children. Rows are in the order of time; columns
+// tell the branches apart, and the current branch is always the leftmost one. A
+// column is reused when its branch has ended. All walks are iterative.
 export function lines(model: Model, filter: Filter | Filter[], search: string, folded: Set<number>): Line[] {
 	const words = search.toLowerCase().trim().split(/\s+/).filter(Boolean);
 	const children = new Map<number, Point[]>();
@@ -135,48 +139,92 @@ export function lines(model: Model, filter: Filter | Filter[], search: string, f
 		}
 		group.push(p);
 	}
-	const stack: Line[] = [];
-	const result: Line[] = [];
-	function push(parent: number, depth: number, rails: number[], trunk?: number) {
-		let group = children.get(parent) ?? [];
-		const onPath = parent === -1 || model.active.has(parent);
-		const main = onPath ? group.find((p) => model.active.has(p.id)) : undefined;
-		// The current branch goes last; folding its fork hides only the others.
-		if (main) group = folded.has(parent) && !words.length ? [main] : [...group.filter((p) => p !== main), main];
-		for (let i = group.length - 1; i >= 0; i--) {
-			const point = group[i]!;
-			const next = children.get(point.id);
-			const side = onPath && point !== main && (parent !== -1 || !!main);
-			const split = parent !== -1 && (side || (!onPath && group.length > 1));
-			stack.push({
-				point,
-				depth: depth + Number(split || side),
-				rails,
-				split,
-				last: !main && i === group.length - 1,
-				fork: (next?.length ?? 0) > 1,
-				incoming: parent !== -1 && !split,
-				outgoing:
-					!!next &&
-					(next.length === 1 ||
-						!folded.has(point.id) ||
-						words.length > 0 ||
-						(model.active.has(point.id) && next.some((p) => model.active.has(p.id)))),
-				trunk: side && main && parent !== -1 ? depth : trunk,
-			});
+	// A folded fork hides its side branches; the current one stays.
+	const closed = new Set<number>();
+	const parents = new Map<number, number>();
+	const kept: Point[] = [];
+	for (const p of [...model.points.values()].sort((a, b) => a.id - b.id)) {
+		if (shown.get(p.id) !== p.id) continue;
+		const parent = p.id === 0 ? -1 : (shown.get(p.parent) ?? -1);
+		const siblings = children.get(parent)!;
+		const fold =
+			!words.length && folded.has(parent) && !model.active.has(p.id) && (siblings.length > 1 || closed.has(parent));
+		if (closed.has(parent) || fold) {
+			closed.add(p.id);
+			continue;
 		}
+		parents.set(p.id, parent);
+		kept.push(p);
 	}
-	push(-1, 0, []);
-	while (stack.length) {
-		const line = stack.pop()!;
-		result.push(line);
-		if (line.outgoing)
-			push(
-				line.point.id,
-				line.depth,
-				line.split && !line.last ? [...line.rails, line.depth - 1] : line.rails,
-				line.trunk,
-			);
+	// A branch is a run of entries in one column, from its first row to the last row
+	// that needs it: its own last entry, or where its last side branch starts.
+	type Branch = { start: number; end: number; from?: Branch; lane: number };
+	const trunk: Branch = { start: 0, end: 0, lane: 0 };
+	const branches: Branch[] = [];
+	const at = new Map<number, Branch>();
+	const continued = new Set<number>();
+	for (const [row, p] of kept.entries()) {
+		const parent = parents.get(p.id)!;
+		const from = at.get(parent);
+		let branch: Branch;
+		if (model.active.has(p.id)) branch = trunk;
+		else if (from && from !== trunk && !continued.has(parent)) {
+			branch = from;
+			continued.add(parent);
+		} else {
+			branch = { start: row, end: row, from, lane: 0 };
+			branches.push(branch);
+		}
+		branch.end = row;
+		if (from && from !== branch) from.end = row;
+		at.set(p.id, branch);
+	}
+	const taken: Branch[][] = [[trunk]];
+	for (const branch of branches) {
+		let lane = branch.from ? branch.from.lane + 1 : 1;
+		while (taken[lane]?.some((b) => b.start <= branch.end && branch.start <= b.end)) lane++;
+		branch.lane = lane;
+		let column = taken[lane];
+		if (!column) {
+			column = [];
+			taken[lane] = column;
+		}
+		column.push(branch);
+	}
+	const result: Line[] = kept.map((point) => ({
+		point,
+		lane: at.get(point.id)!.lane,
+		depth: at.get(point.id)!.lane,
+		up: [],
+		down: [],
+		activeUp: false,
+		activeDown: false,
+		fork: (children.get(point.id)?.length ?? 0) > 1,
+	}));
+	const rowOf = new Map(kept.map((p, i) => [p.id, i]));
+	const add = (list: number[], lane: number) => {
+		if (!list.includes(lane)) list.push(lane);
+	};
+	for (const [row, p] of kept.entries()) {
+		const start = rowOf.get(parents.get(p.id)!);
+		if (start === undefined) continue;
+		const branch = at.get(p.id)!;
+		const from = at.get(parents.get(p.id)!)!;
+		const active = model.active.has(p.id);
+		if (from !== branch) result[row]!.link = from.lane;
+		for (let i = start; i <= row; i++) {
+			const line = result[i]!;
+			if (i > start) {
+				add(line.up, from.lane);
+				line.activeUp ||= active;
+			}
+			// The last half belongs to the parent's column only until the link turns off.
+			if (i < row) {
+				add(line.down, from.lane);
+				line.activeDown ||= active;
+			}
+			line.depth = Math.max(line.depth, from.lane);
+		}
 	}
 	return result;
 }

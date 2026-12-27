@@ -33,6 +33,7 @@ export const messages = plugin.messages({
 		tool: "Tool call",
 		otherUser: "Other users",
 		tools: "Tool calls",
+		currentBranch: "Current branch",
 		result: "Tool result",
 		failed: "Error",
 		unpaired: "Incomplete",
