@@ -32,7 +32,7 @@ import { TreeDialog } from "./dialog.tsx";
 import { messages } from "./messages.ts";
 import styles from "./tree.module.css";
 
-const web = plugin("local.session-tree");
+const web = plugin("session.tree");
 const openTree: Command = { id: web.id("open"), title: messages.message("command"), icon: CallSplitIcon };
 type Place = { session: SessionId; conversation: ConversationKey };
 const Showing = web.pageSlot<Place | undefined>("showing", { initial: undefined });

@@ -36,7 +36,7 @@ const message = (text: string): AssistantMessage => ({
 });
 async function setup(t: TestContext, reply: Models["completeSimple"]) {
 	const registry = createRegistry();
-	registry.install({ name: "local.session-tree.tasks", tasks: [SummaryTask] });
+	registry.install({ name: "session.tree.tasks", tasks: [SummaryTask] });
 	const models = Object.assign(createModels(), {
 		getModel: () => ({ id: "test", provider: "test", maxTokens: 4096, contextWindow: 128000 }),
 		completeSimple: reply,

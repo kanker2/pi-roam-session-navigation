@@ -1,6 +1,6 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
-	"name": "local.session-tree",
+	"name": "session.tree",
 	"version": "0.1.0",
 	"title": "Session tree",
 	"description": "Browse, label and branch a session with /tree. Bring a summary and optionally the last answer verbatim to the new branch.",

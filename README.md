@@ -50,7 +50,7 @@ Only the departing history after the paths diverge is summarized. This makes a s
 
 ## Development
 
-This is a local Pi Roam plugin (`local.session-tree`), targeting the Roam 1.10 plugin API. Use Node 26.15.1 or later and the matching Pi Roam development package. No external runtime service is required. After editing, use **Plugins → Apply** to reload it.
+This is a local Pi Roam plugin (`session.tree`), targeting the Roam 1.10 plugin API. Use Node 26.15.1 or later and the matching Pi Roam development package. No external runtime service is required. After editing, use **Plugins → Apply** to reload it.
 
 ```sh
 npm run format

@@ -54,7 +54,7 @@ async function render(t: TestContext, editable: boolean, data = rows) {
 				},
 			],
 			builtIns: ["things", "transcript", "mentions", "preferences", "commands"],
-			facets: [{ name: "local.session-tree", facet: web }],
+			facets: [{ name: "session.tree", facet: web }],
 		},
 		ctx,
 	);
