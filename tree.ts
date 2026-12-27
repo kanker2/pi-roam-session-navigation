@@ -13,7 +13,7 @@ export type Model = {
 	active: Set<number>;
 	hidden: Set<number>;
 };
-export const filters = ["messages", "noTools", "users", "labeled", "tips", "all"] as const;
+export const filters = ["all", "messages", "users", "tips"] as const;
 export type Filter = (typeof filters)[number];
 
 // Snapshot the tips first: a long session can take several pages to load, and
@@ -76,8 +76,6 @@ function matches(point: Point, filter: Filter, model: Model) {
 			return true;
 		case "users":
 			return point.role === "user";
-		case "labeled":
-			return !!point.label;
 		case "tips":
 			return model.tips.has(point.id);
 		case "messages":
@@ -86,8 +84,6 @@ function matches(point: Point, filter: Filter, model: Model) {
 				model.tips.has(point.id) ||
 				["start", "user", "answer", "summary", "context"].includes(point.role)
 			);
-		case "noTools":
-			return point.role !== "tool" && point.role !== "result" && point.role !== "system";
 	}
 }
 
