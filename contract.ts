@@ -3,6 +3,7 @@ import {
 	bool,
 	int,
 	method,
+	nul,
 	obj,
 	oneOf,
 	opt,
@@ -10,8 +11,9 @@ import {
 	SessionId,
 	type Static,
 	str,
+	unknown,
 } from "@earendil-works/pi-roam/v1";
-import { ConversationKey, PlacedMention } from "@earendil-works/pi-roam/v1/harness";
+import { ConversationKey, Location, PlacedMention } from "@earendil-works/pi-roam/v1/harness";
 import { sessionTreePlugin as plugin } from "./plugin.ts";
 
 // 0 is the point before the first entry. Durable entry ids are session-wide and positive.
@@ -21,6 +23,8 @@ export const LABEL_MAX = 80;
 export const FOCUS_MAX = 4000;
 const Label = str({ max: LABEL_MAX });
 export const BranchSummary = plugin.entry<{ from: number; kept?: number }>("summary");
+// Tells a chat copied into a new session that its files are now in another folder.
+export const Moved = plugin.entry<{ folder: string }>("moved");
 
 // A fork contributes only the entries it owns. The shared prefix ends at 'base'.
 const Branch = obj({ conversation: ConversationKey, base: Point, tip: Point });
@@ -49,7 +53,7 @@ export type Jump = Static<typeof Jump>;
 const Draft = obj({ text: str(), mentions: arr(PlacedMention) });
 export type Draft = Static<typeof Draft>;
 export const Tree = plugin.remote("tree", {
-	version: 4,
+	version: 5,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
@@ -59,6 +63,16 @@ export const Tree = plugin.remote("tree", {
 		preview: method(obj({ id: Entry }), str()),
 		label: method(obj({ id: Entry, label: Label })),
 		jump: method(Jump, obj({ conversation: ConversationKey, draft: opt(Draft) })),
+		/** The entries up to `id`, for `fill` in another session. */
+		copy: method(obj({ id: Entry }), obj({ entries: arr(unknown()) })),
+		/** Starts this session's chat with the entries of another; refused once it holds a prompt. */
+		fill: method(obj({ entries: arr(unknown()), worktree: opt(str()) }), nul()),
+		inRepository: method(obj({ conversation: ConversationKey }), bool()),
+		/** Adds a git worktree of the branch's repository at its last commit, on a new git branch. */
+		addWorktree: method(obj({ conversation: ConversationKey, name: str({ min: 1, max: 200 }) }), Location),
 	},
-	ticks: { read: { gives: ["branches", "page", "preview"] }, configure: { gives: ["label", "jump"] } },
+	ticks: {
+		read: { gives: ["branches", "page", "preview", "copy", "inRepository"] },
+		configure: { gives: ["label", "jump", "fill", "addWorktree"] },
+	},
 });

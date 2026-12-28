@@ -5,7 +5,13 @@ import type { Branch, Row, Tree } from "./contract.ts";
 
 export type Reader = Access<typeof Tree, "read">;
 export type Editor = Access<typeof Tree, "configure">;
-export type Point = Omit<Row, "role"> & { role: Row["role"] | "start"; parent: number; labelId?: number };
+export type Point = Omit<Row, "role"> & {
+	role: Row["role"] | "start";
+	parent: number;
+	labelId?: number;
+	/** The conversation that owns the entry. */
+	branch?: string;
+};
 export type Model = {
 	points: Map<number, Point>;
 	tip: number;
@@ -30,7 +36,7 @@ export async function loadTree(read: Reader, source: ConversationKey, ctx: Conte
 			const rows = await read.page({ conversation, after, through: tip }, ctx);
 			if (!rows.length) throw new Error("Missing entries. Refresh the tree.");
 			for (const row of rows) {
-				points.set(row.id, { ...row, parent: after });
+				points.set(row.id, { ...row, parent: after, branch: conversation });
 				after = row.id;
 			}
 		}
@@ -73,6 +79,20 @@ export function departure(model: Model, target: Point) {
 	return { common, last, count };
 }
 
+// Follows the point's own conversation down, until it ends or `stop` says so.
+function follow(model: Model, from: Point, stop: (next: Point) => boolean) {
+	let at = from;
+	for (;;) {
+		const next = [...model.points.values()].find((p) => p.id && p.parent === at.id && p.branch === at.branch);
+		if (!next || stop(next)) return at;
+		at = next;
+	}
+}
+/** The last entry of the point's branch. */
+export const branchTip = (model: Model, point: Point) => follow(model, point, () => false);
+/** The last entry of what a prompt led to, before the next prompt. */
+export const turnEnd = (model: Model, point: Point) => follow(model, point, (next) => next.role === "user");
+
 export function matches(point: Point, filter: Filter, model: Model) {
 	switch (filter) {
 		case "all":
@@ -111,9 +131,9 @@ export type Line = {
 	end: boolean;
 };
 
-// Elide filtered steps, not their children. Rows are in the order of time; columns
-// tell the branches apart, and the current branch is always the leftmost one. A
-// column is reused when its branch has ended. All walks are iterative.
+// Elide filtered steps, not their children. A branch follows the entry it leaves,
+// one column to the right of it; the current branch is always the leftmost one.
+// The layout is PedroKlein/pi-roam-plugins' `tree` (MIT). All walks are iterative.
 export function lines(model: Model, filter: Filter | Filter[], search: string, folded: Set<number>): Line[] {
 	const words = search.toLowerCase().trim().split(/\s+/).filter(Boolean);
 	const children = new Map<number, Point[]>();
@@ -158,45 +178,34 @@ export function lines(model: Model, filter: Filter | Filter[], search: string, f
 		parents.set(p.id, parent);
 		kept.push(p);
 	}
-	// A branch is a run of entries in one column, from its first row to the last row
-	// that needs it: its own last entry, or where its last side branch starts.
-	type Branch = { start: number; end: number; from?: Branch; lane: number };
-	const trunk: Branch = { start: 0, end: 0, lane: 0 };
-	const branches: Branch[] = [];
-	const at = new Map<number, Branch>();
-	const continued = new Set<number>();
-	for (const [row, p] of kept.entries()) {
+	const next = new Map<number, Point[]>();
+	for (const p of kept) {
 		const parent = parents.get(p.id)!;
-		const from = at.get(parent);
-		let branch: Branch;
-		if (model.active.has(p.id)) branch = trunk;
-		else if (from && from !== trunk && !continued.has(parent)) {
-			branch = from;
-			continued.add(parent);
-		} else {
-			branch = { start: row, end: row, from, lane: 0 };
-			branches.push(branch);
-		}
-		branch.end = row;
-		if (from && from !== branch) from.end = row;
-		at.set(p.id, branch);
+		const group = next.get(parent);
+		if (group) group.push(p);
+		else next.set(parent, [p]);
 	}
-	const taken: Branch[][] = [[trunk]];
-	for (const branch of branches) {
-		let lane = branch.from ? branch.from.lane + 1 : 1;
-		while (taken[lane]?.some((b) => b.start <= branch.end && branch.start <= b.end)) lane++;
-		branch.lane = lane;
-		let column = taken[lane];
-		if (!column) {
-			column = [];
-			taken[lane] = column;
-		}
-		column.push(branch);
+	// Depth first: an entry, the branches that leave it (oldest first), then its own
+	// continuation. The current path comes first among the starts.
+	const lane = new Map<number, number>();
+	const ordered: Point[] = [];
+	const starts = [...(next.get(-1) ?? [])].sort((a, b) => +model.active.has(b.id) - +model.active.has(a.id));
+	const stack = starts.reverse().map((point) => ({ point, column: 0 }));
+	while (stack.length) {
+		const { point, column } = stack.pop()!;
+		lane.set(point.id, column);
+		ordered.push(point);
+		const after = next.get(point.id) ?? [];
+		const on =
+			after.find((p) => model.active.has(p.id)) ??
+			(model.active.has(point.id) ? undefined : after.find((p) => p.branch === point.branch));
+		if (on) stack.push({ point: on, column });
+		for (const side of after.filter((p) => p !== on).reverse()) stack.push({ point: side, column: column + 1 });
 	}
-	const result: Line[] = kept.map((point) => ({
+	const result: Line[] = ordered.map((point) => ({
 		point,
-		lane: at.get(point.id)!.lane,
-		depth: at.get(point.id)!.lane,
+		lane: lane.get(point.id)!,
+		depth: lane.get(point.id)!,
 		up: [],
 		down: [],
 		activeUp: false,
@@ -204,29 +213,28 @@ export function lines(model: Model, filter: Filter | Filter[], search: string, f
 		fork: (children.get(point.id)?.length ?? 0) > 1,
 		end: !children.has(point.id),
 	}));
-	const rowOf = new Map(kept.map((p, i) => [p.id, i]));
-	const add = (list: number[], lane: number) => {
-		if (!list.includes(lane)) list.push(lane);
+	const rowOf = new Map(ordered.map((p, i) => [p.id, i]));
+	const add = (list: number[], column: number) => {
+		if (!list.includes(column)) list.push(column);
 	};
-	for (const [row, p] of kept.entries()) {
+	for (const [row, p] of ordered.entries()) {
 		const start = rowOf.get(parents.get(p.id)!);
 		if (start === undefined) continue;
-		const branch = at.get(p.id)!;
-		const from = at.get(parents.get(p.id)!)!;
+		const from = lane.get(parents.get(p.id)!)!;
 		const active = model.active.has(p.id);
-		if (from !== branch) result[row]!.link = from.lane;
+		if (from !== lane.get(p.id)) result[row]!.link = from;
 		for (let i = start; i <= row; i++) {
 			const line = result[i]!;
 			if (i > start) {
-				add(line.up, from.lane);
+				add(line.up, from);
 				line.activeUp ||= active;
 			}
 			// The last half belongs to the parent's column only until the link turns off.
 			if (i < row) {
-				add(line.down, from.lane);
+				add(line.down, from);
 				line.activeDown ||= active;
 			}
-			line.depth = Math.max(line.depth, from.lane);
+			line.depth = Math.max(line.depth, from);
 		}
 	}
 	return result;

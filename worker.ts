@@ -1,11 +1,12 @@
-import { type Context, defineFacet, until, withTicks } from "@earendil-works/pi-roam/v1";
-import { conversationId } from "@earendil-works/pi-roam/v1/harness";
-import { admitBySessionAccess } from "@earendil-works/pi-roam/v1/worker";
+import { type Context, defineFacet, invalid, until, withTicks } from "@earendil-works/pi-roam/v1";
+import { type ConversationKey, conversationId } from "@earendil-works/pi-roam/v1/harness";
+import { admitBySessionAccess, type EntryRecord, type ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
 import { HarnessPlugins, SessionHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { Tree } from "./contract.ts";
-import { branches, label, navigate, page, preview, refused } from "./navigation.ts";
+import { branches, copy, fill, label, navigate, page, preview, refused } from "./navigation.ts";
 import { sessionTreePlugin as plugin } from "./plugin.ts";
 import { SummaryTask } from "./summary.ts";
+import { addWorktree, inRepository } from "./worktree.ts";
 
 export default defineFacet((host, self) => {
 	self.contribute(HarnessPlugins, [{ name: plugin.id("tasks"), tasks: [SummaryTask] }]);
@@ -17,7 +18,28 @@ export default defineFacet((host, self) => {
 		(_params, _principal, _admitted, object) => {
 			const current = object.registry(SessionHarness);
 			const open = async (ctx: Context) => (await until(current, (h) => h !== undefined && !h.closing, ctx))!;
+			const placeOf = async (conversation: ConversationKey, ctx: Context) => {
+				const h = await open(ctx);
+				const location = await h.location(conversation, ctx);
+				const env: ExecutionEnv | undefined = location && (await h.env(location, ctx));
+				return location && env ? { location, env } : undefined;
+			};
 			return {
+				copy: async ({ id }, ctx) => copy((await open(ctx)).durable, id, ctx),
+				// Cast: `copy`'s answer, carried here by the page.
+				fill: async ({ entries, worktree }, ctx) =>
+					fill((await open(ctx)).durable, entries as EntryRecord[], worktree, ctx),
+				inRepository: async ({ conversation }, ctx) => {
+					const place = await placeOf(conversation, ctx);
+					return !!place && (await inRepository(place.env, place.location.folder, ctx));
+				},
+				addWorktree: async ({ conversation, name }, ctx) => {
+					const place = await placeOf(conversation, ctx);
+					if (!place) throw invalid("args", "Session tree: the branch works in no folder");
+					const made = await addWorktree(place.env, place.location.folder, name, ctx);
+					if ("error" in made) throw invalid("args", made.error);
+					return { ...place.location, folder: made.folder as typeof place.location.folder };
+				},
 				branches: async (_args, ctx) => branches((await open(ctx)).durable, ctx),
 				page: async ({ conversation, after, through }, ctx) =>
 					page((await open(ctx)).durable, conversationId(conversation), after, through, ctx),

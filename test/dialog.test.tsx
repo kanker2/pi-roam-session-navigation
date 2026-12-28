@@ -39,6 +39,10 @@ async function render(t: TestContext, editable: boolean, data = rows) {
 									data.filter((r) => (conversation === source ? r.id < 9 : r.id === 9)),
 								preview: async ({ id }) => data.find((r) => r.id === id)!.text,
 								label: async () => null,
+								copy: async () => ({ entries: [] }),
+								fill: async () => null,
+								inRepository: async () => false,
+								addWorktree: async () => ({ machine: "local" as never, folder: "/tmp" as never }),
 								jump: async (ask) => {
 									asked.push(ask);
 									return { conversation: side };
@@ -69,8 +73,15 @@ async function render(t: TestContext, editable: boolean, data = rows) {
 	return { ...page, asked };
 }
 
+type Page = Awaited<ReturnType<typeof render>>;
+async function preview({ user, screen }: Page, entry: HTMLElement) {
+	await user.click(entry);
+	await user.click(await screen.findByRole("menuitem", { name: "Preview and summarize…" }));
+}
+
 it("filters, folds and selects a sibling with the last answer from the source branch", async (t) => {
-	const { user, screen, asked } = await render(t, true);
+	const page = await render(t, true);
+	const { user, screen, asked } = page;
 	assert.equal(screen.queryByText(/read/), null);
 	await user.click(screen.getByLabelText("Collapse branches"));
 	assert.equal(screen.queryByText("Other branch"), null);
@@ -79,7 +90,7 @@ it("filters, folds and selects a sibling with the last answer from the source br
 	assert.ok(screen.getByText("read paper.md → pages"));
 	await user.type(screen.getByRole("searchbox"), "return");
 	assert.equal(screen.queryByText("The finding"), null);
-	await user.click(screen.getByText("Other branch"));
+	await preview(page, screen.getByText("Other branch"));
 	await user.click(screen.getByText("Summarize the branch you’re leaving"));
 	await user.click(screen.getByText("Keep last answer verbatim"));
 	assert.ok(screen.getByText("The finding"));
@@ -89,18 +100,19 @@ it("filters, folds and selects a sibling with the last answer from the source br
 });
 
 it("shows a single searchable step, including an old call label, and jumps to its result with summary + answer", async (t) => {
-	const { user, screen, asked } = await render(
+	const page = await render(
 		t,
 		true,
 		rows.map((r) => (r.id === 6 ? { ...r, label: "My source" } : r)),
 	);
+	const { user, screen, asked } = page;
 	assert.ok(screen.getByText("My source"));
 	await user.click(screen.getByRole("button", { name: "All entries" }));
 	assert.equal(screen.getAllByText("Tool call").length, 1);
 	assert.equal(screen.queryByText("Tool result"), null);
 	assert.equal(screen.queryByText("Incomplete"), null);
 	await user.type(screen.getByRole("searchbox"), "#6 pages");
-	await user.click(screen.getByText("read paper.md → pages"));
+	await preview(page, screen.getByText("read paper.md → pages"));
 	assert.ok(screen.getByText(/after the saved results/));
 	await user.click(screen.getByText("Summarize the branch you’re leaving"));
 	await user.click(screen.getByText("Keep last answer verbatim"));
@@ -109,8 +121,9 @@ it("shows a single searchable step, including an old call label, and jumps to it
 });
 
 it("switches a prompt between editing and keeping it with a summary in the default view", async (t) => {
-	const { user, screen, asked } = await render(t, true);
-	await user.click(screen.getByText("Research"));
+	const page = await render(t, true);
+	const { user, screen, asked } = page;
+	await preview(page, screen.getByText("Research"));
 	assert.ok(screen.getByText(/composer for editing/));
 	assert.ok(screen.getByText("Edit prompt"));
 	const toggle = screen.getByRole("checkbox", { name: "Keep this prompt and summarize what follows" });
@@ -158,12 +171,13 @@ it("labels an entry from its row", async (t) => {
 });
 
 it("offers Edit prompt directly on the current prompt, with nothing to summarize", async (t) => {
-	const { user, screen, asked } = await render(
+	const page = await render(
 		t,
 		true,
 		rows.map((r) => (r.id === 8 ? { ...r, role: "user", text: "Follow-up" } : r)),
 	);
-	await user.click(screen.getByText("Current"));
+	const { user, screen, asked } = page;
+	await preview(page, screen.getByText("Current"));
 	assert.ok(screen.getByText(/composer for editing/));
 	assert.equal(screen.queryByRole("checkbox"), null);
 	await user.click(screen.getByRole("button", { name: "Edit prompt" }));
@@ -171,21 +185,23 @@ it("offers Edit prompt directly on the current prompt, with nothing to summarize
 });
 
 it("does not offer a jump to the current answer", async (t) => {
-	const { user, screen } = await render(t, true);
-	await user.click(screen.getByText("Current"));
+	const page = await render(t, true);
+	const { screen } = page;
+	await preview(page, screen.getByText("Current"));
 	assert.ok(screen.getByText(/already at this point/));
 	assert.equal(screen.queryByText("Jump here"), null);
 	assert.equal(screen.queryByText("Edit prompt"), null);
 });
 
 it("does not offer a jump on an unpaired call", async (t) => {
-	const { user, screen } = await render(
+	const page = await render(
 		t,
 		true,
 		rows.filter((r) => r.id !== 7),
 	);
+	const { user, screen } = page;
 	await user.click(screen.getByRole("button", { name: "All entries" }));
-	await user.click(screen.getByText("read"));
+	await preview(page, screen.getByText("read"));
 	assert.ok(screen.getByText(/missing a call or result/));
 	assert.equal(screen.queryByText("Jump here"), null);
 	assert.equal(screen.queryByText("Summarize the branch you’re leaving"), null);
@@ -197,6 +213,19 @@ it("allows reading but not editing without Configure", async (t) => {
 	assert.ok(screen.getByText(/need Configure/));
 	assert.equal(screen.queryByText("Jump here"), null);
 	assert.equal(screen.queryByLabelText("Label this point"), null);
+});
+
+it("jumps straight from the menu of an entry", async (t) => {
+	const { user, screen, asked } = await render(t, true);
+	await user.click(screen.getByText("Other branch"));
+	await user.click(await screen.findByRole("menuitem", { name: "Switch to this branch" }));
+	await user.click(screen.getByText("Research"));
+	assert.ok(await screen.findByRole("menuitem", { name: /Open as a new session/ }));
+	await user.click(screen.getByRole("menuitem", { name: "Edit and send again" }));
+	assert.deepEqual(asked, [
+		{ source, tip: 8, target: 9 },
+		{ source, tip: 8, target: 5 },
+	]);
 });
 
 it("leaves prompts and chips alone unless the entire composer is the command", () => {

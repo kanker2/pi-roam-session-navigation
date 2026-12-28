@@ -7,13 +7,15 @@ import {
 	type Cursor,
 	configure,
 	defineDoc,
+	type EntryDraft,
 	type EntryId,
+	type EntryRecord,
 	type Harness,
 	InboxDoc,
 	LiveDoc,
 	type Tx,
 } from "@earendil-works/pi-roam/v1/worker";
-import { type Branch, BranchSummary, type Jump } from "./contract.ts";
+import { type Branch, BranchSummary, type Jump, Moved } from "./contract.ts";
 import { answer, prompt, replay } from "./entries.ts";
 import { messages } from "./messages.ts";
 import { sessionTreePlugin as plugin } from "./plugin.ts";
@@ -91,6 +93,62 @@ export function label(harness: Harness, id: number, value: string, ctx: Context)
 		const doc = await tx.doc(Labels);
 		if (value.trim()) doc.labels[id] = value.trim();
 		else delete doc.labels[id];
+		return null;
+	}, ctx);
+}
+
+/** Everything a chat holds up to entry `id`, to carry on in another session. */
+export function copy(harness: Harness, id: number, ctx: Context) {
+	return harness.commit(async (tx) => {
+		const selected = await point(tx, id);
+		const base = await safeBase(tx, selected, false);
+		if (!base) throw refused("incomplete");
+		const query = { conversationId: selected.conversationId, maxEntryId: base.id, order: "ascending" as const };
+		const entries: EntryRecord[] = [];
+		let cursor: Cursor | undefined;
+		do {
+			const page = await tx.scanEntries(query, 128, cursor);
+			entries.push(...page.items);
+			cursor = page.next;
+		} while (cursor);
+		return { entries };
+	}, ctx);
+}
+
+/** Appends another session's entries to this one's chat; every entry gets a new id. */
+export async function fill(
+	harness: Harness,
+	entries: readonly EntryRecord[],
+	worktree: string | undefined,
+	ctx: Context,
+) {
+	const root = await harness.root(ctx);
+	return harness.commit(async (tx) => {
+		const mine = await tx.scanEntries({ conversationId: root.id, order: "ascending" }, 128);
+		if (mine.items.some((entry) => prompt(entry))) throw refused("changed");
+		const ids = new Map<EntryId, EntryId>();
+		for (const { id, kind, model, data, head, edits } of entries) {
+			const from = head === id ? "self" : ids.get(head ?? id);
+			const kept = edits?.flatMap((edit) => {
+				const target = ids.get(edit.target);
+				return target === undefined ? [] : [{ ...edit, target }];
+			});
+			const draft: EntryDraft = {
+				kind,
+				...(model === undefined ? {} : { model }),
+				...(data === undefined ? {} : { data }),
+				...(from === undefined ? {} : { head: from }),
+				...(kept === undefined ? {} : { edits: kept }),
+			};
+			ids.set(id, (await tx.appendEntry(root.id, draft)).id);
+		}
+		if (worktree !== undefined) {
+			const content = `This chat goes on in a session of its own, in the git worktree ${worktree}, made from the last commit. Files named above by a full path are in the folder the chat was copied from, where another session may be working: use the same files under ${worktree} instead.`;
+			await tx.appendEntry(Moved, root.id, {
+				data: { folder: worktree },
+				model: [{ role: "user", content, timestamp: epochNow() }],
+			});
+		}
 		return null;
 	}, ctx);
 }

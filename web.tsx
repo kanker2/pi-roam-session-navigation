@@ -27,7 +27,7 @@ import {
 	type TextSourceProps,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
-import { BranchSummary, type Draft } from "./contract.ts";
+import { BranchSummary, type Draft, Moved } from "./contract.ts";
 import { TreeDialog } from "./dialog.tsx";
 import { messages } from "./messages.ts";
 import styles from "./tree.module.css";
@@ -52,6 +52,10 @@ export default defineFacet((_host, self) => {
 		completes: { kind: "text", title: messages.message("commands"), source: Suggestions },
 	});
 	pageHold(self, DialogHold);
+	entryRenderer(self, Moved, ({ entry }) => {
+		const { t } = useMessages(messages);
+		return <p className={styles.note}>{t("moved", entry.data.folder)}</p>;
+	});
 	entryRenderer(self, BranchSummary, ({ entry, committed }) => {
 		const { t } = useMessages(messages);
 		const content = committed?.model?.[0]?.content;

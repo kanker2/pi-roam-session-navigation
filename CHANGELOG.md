@@ -8,6 +8,8 @@
 - Show the time left of each node. "Show current" keeps the selected view.
 - Label an entry from its row in the tree.
 - Show messages (yours and the assistant's) by default.
+- Press an entry for a menu of what to do from it, including **Open as a new session**, with an optional git worktree.
+- Draw each branch after the entry it leaves, one column to the right.
 - Draw branch tips as a dot inside a ring.
 - With a summary, jumping to a prompt keeps it in history and puts the summary immediately after it. Without a summary, the prompt still opens for editing.
 

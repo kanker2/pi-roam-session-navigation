@@ -7,11 +7,15 @@ import {
 	ArrowDownwardIcon,
 	BuildIcon,
 	CallSplitIcon,
+	ChatBubbleIcon,
 	CheckIcon,
 	ChevronRightIcon,
+	EditIcon,
 	ErrorLine,
 	ExpandMoreIcon,
 	KeepIcon,
+	Menu,
+	OpenInNewIcon,
 	PersonIcon,
 	RefreshIcon,
 	SearchIcon,
@@ -20,12 +24,25 @@ import {
 	useHeld,
 	useMe,
 	useMessages,
+	usePopup,
 } from "@earendil-works/pi-roam/v1/web";
-import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+	cloneElement,
+	type KeyboardEvent,
+	type ReactElement,
+	type ReactNode,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { type Draft, FOCUS_MAX, LABEL_MAX, Tree } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { SessionForm } from "./session-form.tsx";
 import styles from "./tree.module.css";
 import {
+	branchTip,
 	departure,
 	type Editor,
 	type Extra,
@@ -39,6 +56,7 @@ import {
 	matches,
 	type Point,
 	type Reader,
+	turnEnd,
 } from "./tree.ts";
 
 type Destination = { conversation: ConversationKey; draft?: Draft };
@@ -191,6 +209,14 @@ function Browser(props: BrowserProps) {
 		setCursor(node.id);
 		select(node.id);
 	}
+	const [opening, setOpening] = useState<number>();
+	const jump = useAction(props.edit);
+	async function go(target: number) {
+		const edit = props.edit;
+		if (!edit) return;
+		const result = await jump.run((ctx) => edit.jump({ source: props.source, tip: model.tip, target }, ctx));
+		if (result.kind === "done") props.onJump(result.value);
+	}
 	function key(event: KeyboardEvent) {
 		if (event.nativeEvent.isComposing || !here) return;
 		let next = index;
@@ -214,6 +240,8 @@ function Browser(props: BrowserProps) {
 				break;
 			}
 			case "Enter":
+				// On a row, Enter opens its menu.
+				if (list.current?.contains(event.target as Node)) return;
 				choose(here);
 				break;
 			case "o":
@@ -231,6 +259,7 @@ function Browser(props: BrowserProps) {
 				list.current.querySelector<HTMLButtonElement>(`[data-point="${point.id}"]`)?.focus();
 		}
 	}
+	if (opening !== undefined) return <SessionForm {...props} point={opening} back={() => setOpening(undefined)} />;
 	if (selected !== undefined)
 		return (
 			<Details
@@ -332,45 +361,55 @@ function Browser(props: BrowserProps) {
 										close={() => setNaming(undefined)}
 									/>
 								) : null}
-								<button
-									type="button"
-									hidden={naming === p.id}
-									data-point={p.id}
-									ref={focused ? current : undefined}
-									tabIndex={focused ? 0 : -1}
-									className={styles.entry}
-									aria-current={p.id === model.tip ? "step" : undefined}
-									onFocus={() => setCursor(p.id)}
-									onKeyDown={key}
-									onClick={() => choose(p)}
-								>
-									<span className={styles.meta}>
-										{/* The colour says who speaks (see the legend); entries without one keep their name. */}
-										<span className={tone(p) ? styles.hidden : undefined}>
-											<strong>{t((p.includes?.length ?? 0) > 1 ? "tools" : p.role)}</strong>
-										</span>
-										{p.failed || incomplete(p) ? (
-											<span className={styles.tag}>{t(p.failed ? "failed" : "unpaired")}</span>
-										) : null}
-										{p.label ? (
-											<span className={styles.tag}>
-												<KeepIcon />
-												{p.label}
+								<EntryMenu
+									model={model}
+									point={p}
+									edit={!!props.edit}
+									pending={jump.pending}
+									go={go}
+									details={() => choose(p)}
+									open={() => setOpening(p.id)}
+									trigger={
+										<button
+											type="button"
+											hidden={naming === p.id}
+											data-point={p.id}
+											ref={focused ? current : undefined}
+											tabIndex={focused ? 0 : -1}
+											className={styles.entry}
+											aria-current={p.id === model.tip ? "step" : undefined}
+											onFocus={() => setCursor(p.id)}
+											onKeyDown={key}
+										>
+											<span className={styles.meta}>
+												{/* The colour says who speaks (see the legend); entries without one keep their name. */}
+												<span className={tone(p) ? styles.hidden : undefined}>
+													<strong>{t((p.includes?.length ?? 0) > 1 ? "tools" : p.role)}</strong>
+												</span>
+												{p.failed || incomplete(p) ? (
+													<span className={styles.tag}>{t(p.failed ? "failed" : "unpaired")}</span>
+												) : null}
+												{p.label ? (
+													<span className={styles.tag}>
+														<KeepIcon />
+														{p.label}
+													</span>
+												) : null}
+												{model.tips.has(p.id) ? (
+													<span className={p.id === model.tip ? styles.current : styles.tip}>
+														{p.id === model.tip ? t("current") : t("tip")}
+													</span>
+												) : null}
+												{p.text ? (
+													<span className={styles.snippet} data-tone={tone(p)}>
+														{tone(p) === "other-user" ? <strong>{p.byName}: </strong> : null}
+														{isProse(p) ? unmark(p.text) : p.text}
+													</span>
+												) : null}
 											</span>
-										) : null}
-										{model.tips.has(p.id) ? (
-											<span className={p.id === model.tip ? styles.current : styles.tip}>
-												{p.id === model.tip ? t("current") : t("tip")}
-											</span>
-										) : null}
-										{p.text ? (
-											<span className={styles.snippet} data-tone={tone(p)}>
-												{tone(p) === "other-user" ? <strong>{p.byName}: </strong> : null}
-												{isProse(p) ? unmark(p.text) : p.text}
-											</span>
-										) : null}
-									</span>
-								</button>
+										</button>
+									}
+								/>
 								{props.edit && p.id !== 0 && naming !== p.id ? (
 									<button
 										type="button"
@@ -388,6 +427,7 @@ function Browser(props: BrowserProps) {
 					})
 				)}
 			</div>
+			{jump.error ? <ErrorLine text={jump.error} /> : null}
 			<div className={styles.controls}>
 				<div className={styles.column}>
 					<div className={styles.extras}>
@@ -469,8 +509,73 @@ function time(value: number) {
 
 // Deeper columns share the last one, so the text keeps some width.
 const column = (lane: number) => Math.min(lane, 7);
+// What a person does from an entry. Without Configure access, a press only shows it.
+function EntryMenu({
+	model,
+	point,
+	edit,
+	pending,
+	go,
+	details,
+	open,
+	trigger,
+}: {
+	model: Model;
+	point: Point;
+	edit: boolean;
+	pending: boolean;
+	go: (target: number) => void;
+	details: () => void;
+	open: () => void;
+	trigger: ReactElement<{ onClick?: () => void }>;
+}) {
+	const { t } = useMessages(messages);
+	const popup = usePopup();
+	if (!edit) return cloneElement(trigger, { onClick: details });
+	const prompt = point.role === "user";
+	const offPath = !model.active.has(point.id);
+	const tip = offPath ? branchTip(model, point) : point;
+	const end = prompt ? turnEnd(model, point) : point;
+	const canSwitch = offPath && tip.role !== "user" && !incomplete(tip);
+	// Going on from a prompt without an answer is editing it; a branch's end is a switch.
+	const canContinue =
+		!incomplete(end) && end.id !== model.tip && !(prompt && end === point) && !(canSwitch && end.id === tip.id);
+	const item = (label: string, icon: ReactNode, act: () => void, hint?: string) => (
+		<Menu.Item key={label} icon={icon} onClick={act} disabled={pending}>
+			{label}
+			{hint ? <span className={styles.explain}> {hint}</span> : null}
+		</Menu.Item>
+	);
+	return (
+		<Menu.Root popup={popup}>
+			<Menu.Trigger render={trigger} />
+			<Menu.Portal>
+				<Menu.Positioner align="end" sideOffset={2}>
+					<Menu.Popup>
+						{canSwitch ? item(t("switchTo"), <ChatBubbleIcon />, () => go(tip.id)) : null}
+						{prompt ? item(t("editAgain"), <EditIcon />, () => go(point.id)) : null}
+						{canContinue
+							? item(
+									t(point.id === 0 ? "newPath" : prompt ? "afterAnswer" : "continueHere"),
+									<CallSplitIcon />,
+									() => go(end.id),
+								)
+							: null}
+						{point.id !== 0 && !incomplete(end)
+							? item(t("openSession"), <OpenInNewIcon />, open, t("openSessionHint"))
+							: null}
+						{item(t("details"), <SearchIcon />, details)}
+					</Menu.Popup>
+				</Menu.Positioner>
+			</Menu.Portal>
+		</Menu.Root>
+	);
+}
+
 function Graph({ line: { lane, up, down, link, activeUp, activeDown } }: { line: Line }) {
 	const at = column(lane);
+	// The curve of a branch that leaves here covers the upper half, unless the line goes on.
+	const passing = up.filter((x) => x !== link || down.includes(x));
 	const half = (side: "up" | "down", x: number, active: boolean) => (
 		<i
 			key={`${side}${x}`}
@@ -482,14 +587,14 @@ function Graph({ line: { lane, up, down, link, activeUp, activeDown } }: { line:
 	);
 	return (
 		<span aria-hidden="true" className={styles.graph} style={{ width: `${at}em` }}>
-			{up.map((x) => half("up", x, activeUp))}
-			{down.map((x) => half("down", x, activeDown))}
 			{link === undefined ? null : (
 				<i
 					className={styles.link}
 					style={{ left: `${column(link)}em`, width: `calc(${at - column(link)}em - 5px)` }}
 				/>
 			)}
+			{passing.map((x) => half("up", x, activeUp))}
+			{down.map((x) => half("down", x, activeDown))}
 		</span>
 	);
 }

@@ -22,7 +22,7 @@ import {
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 it(
 	"runs /tree, jumps with summary + answer to an answer, tool step and prompt, resumes a tip and edits a prompt",
-	{ skip: BROWSER_SKIP, timeout: 85000 },
+	{ skip: BROWSER_SKIP, timeout: 150000 },
 	async (t) => {
 		// Test a clean plugin folder outside the built-in plugins under node_modules.
 		const copy = await mkdtemp(join(tmpdir(), "session-tree-"));
@@ -99,6 +99,14 @@ it(
 				`{const t=document.querySelector('${sheet} [aria-label="Full tree"]');if(t.getAttribute('aria-checked')==='false')t.click();document.querySelector('${sheet} button[aria-label="${name}"]').click();}`,
 			);
 		};
+		// A row opens its menu; "Preview and summarize…" shows the entry.
+		const preview = async (row: string) => {
+			await b.evaluate(`(${row}).click()`);
+			const item = `[...document.querySelectorAll('[role="menuitem"]')].find(el=>el.innerText.includes('Preview and summarize'))`;
+			await b.wait(item);
+			await b.evaluate(`(${item}).click()`);
+			await b.wait(`document.querySelector('${sheet} [class*="details"]')`);
+		};
 		await view("Messages");
 		await b.wait(`document.querySelectorAll('[data-point]').length>=5`);
 		await b.settled(sheet);
@@ -109,7 +117,7 @@ it(
 			),
 		);
 		const initial = `[...document.querySelectorAll('[data-point]')].find(el=>el.innerText.includes('Initial answer.'))`;
-		await b.evaluate(`(${initial}).click()`);
+		await preview(initial);
 		await b.click(`${sheet} input[type=checkbox]`);
 		await b.click(`${sheet} input[type=checkbox]:not(:checked)`);
 		await shot("keep");
@@ -148,7 +156,7 @@ it(
 		await b.wait(`${calls}.length===1`);
 		assert.equal(await b.evaluate(has("Tool result")), false);
 		assert.match(await b.evaluate<string>(`${calls}[0].innerText`), /codemode.*4620/s);
-		await b.evaluate(`${calls}[0].click()`);
+		await preview(`${calls}[0]`);
 		await b.wait(`${has("return 60 * 77;")} && ${has("4620")}`);
 		await shot("tool");
 		await b.click(`${sheet} input[type=checkbox]`);
@@ -168,8 +176,8 @@ it(
 		await b.click(launcher);
 		await view("Messages");
 		await b.wait(`document.querySelector('[data-point][aria-current]')`);
-		await b.evaluate(
-			`[...document.querySelectorAll('[data-point]')].find(el=>el.innerText.includes('Read the paper.')).click()`,
+		await preview(
+			`[...document.querySelectorAll('[data-point]')].find(el=>el.innerText.includes('Read the paper.'))`,
 		);
 		await b.click(`${sheet} input[type=checkbox]`);
 		await b.click(`${sheet} input[type=checkbox]:not(:checked)`);
@@ -188,18 +196,39 @@ it(
 		await b.click(launcher);
 		await view("Messages");
 		await b.wait(`document.querySelector('[data-point][aria-current]')`);
-		await b.evaluate(
-			`[...document.querySelectorAll('[data-point]')].find(el=>el.innerText.includes('Verbatim research product.')&&!el.hasAttribute('aria-current')).click()`,
+		await preview(
+			`[...document.querySelectorAll('[data-point]')].find(el=>el.innerText.includes('Verbatim research product.')&&!el.hasAttribute('aria-current'))`,
 		);
 		await press("Jump here");
 		await b.wait(`${has("Research question")} && !document.querySelector('${sheet}')`);
 		await b.click(launcher);
 		await view("Messages");
 		await b.wait(`document.querySelector('[data-point][aria-current]')`);
-		await b.evaluate(
-			`[...document.querySelectorAll('[data-point]')].find(el=>el.innerText.includes('Research question')).click()`,
+		await preview(
+			`[...document.querySelectorAll('[data-point]')].find(el=>el.innerText.includes('Research question'))`,
 		);
 		await press("Edit prompt");
 		await b.wait(`document.querySelector('${field}')?.innerText.trim()==='Research question'`);
+		// A session of its own, with the chat up to an answer.
+		await b.size(DESKTOP);
+		await b.click(launcher);
+		await view("Messages");
+		await b.wait(`document.querySelector('[data-point][aria-current]')`);
+		await b.settled(sheet);
+		await shot("branches");
+		await b.evaluate(
+			`[...document.querySelectorAll('[data-point]')].find(el=>el.innerText.includes('Computed answer.')).click()`,
+		);
+		const make = `[...document.querySelectorAll('[role="menuitem"]')].find(el=>el.innerText.includes('Open as a new session'))`;
+		await b.wait(make);
+		await shot("menu");
+		await b.evaluate(`(${make}).click()`);
+		await press("Open session");
+		await b.wait(
+			`!location.pathname.endsWith('${workspace}') && !document.querySelector('${sheet}') && ${has("Computed answer.")}`,
+		);
+		await b.wait(`${has("Original answer follows")} && ${has("Calculate something.")}`);
+		assert.equal(await b.evaluate(has("Read the paper.")), false);
+		await shot("session");
 	},
 );
