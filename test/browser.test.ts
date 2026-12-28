@@ -130,7 +130,9 @@ it(
 		await shot("menu");
 		await b.evaluate(`(${menu("Preview")}).click()`);
 		const window = `[...document.querySelectorAll('[role="dialog"]')].find(el=>!el.querySelector('[data-point]')&&el.innerText.includes('Close'))`;
-		await b.wait(`${window}?.innerText.includes('Verbatim research product.') && getComputedStyle(${window}).opacity==='1'`);
+		await b.wait(
+			`${window}?.innerText.includes('Verbatim research product.') && getComputedStyle(${window}).opacity==='1'`,
+		);
 		await shot("preview");
 		await b.evaluate(`[...(${window}).querySelectorAll('button')].find(el=>el.innerText.trim()==='Close').click()`);
 		await pick("Initial answer.", "Continue from here");
