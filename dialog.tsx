@@ -58,8 +58,13 @@ import {
 
 // The branch a jump leaves, to summarize into the chat it goes to if the person asks.
 export type Offer = { session: SessionId; conversation: ConversationKey; after: number; through: number };
-export type Destination = { conversation: ConversationKey; session?: SessionId; draft?: Draft; offer?: Offer };
-type Props = { session: SessionId; source: ConversationKey; onJump: (destination: Destination) => void };
+export type Destination = { conversation: ConversationKey; draft?: Draft; offer?: Offer };
+type Props = {
+	session: SessionId;
+	source: ConversationKey;
+	onJump: (destination: Destination) => void;
+	onClose: () => void;
+};
 type Ready = Props & { read: Reader; edit?: Editor };
 
 export function TreeDialog(props: Props) {
@@ -360,7 +365,7 @@ function Browser(props: BrowserProps) {
 									point={p}
 									edit={!!props.edit}
 									users={!only.length && filter === "users"}
-									pending={jump.pending || fork.pending}
+									pending={jump.pending}
 									forkable={fork.ready}
 									go={go}
 									preview={() => choose(p)}
@@ -424,8 +429,6 @@ function Browser(props: BrowserProps) {
 				)}
 			</div>
 			{jump.error ? <ErrorLine text={jump.error} /> : null}
-			{fork.error ? <ErrorLine text={fork.error} /> : null}
-			{fork.pending ? <output className={styles.note}>{t("forking")}</output> : null}
 			{selected === undefined ? null : (
 				<Preview read={props.read} point={model.points.get(selected)!} close={() => select(undefined)} />
 			)}

@@ -1,5 +1,5 @@
 import { Composer, IconButton } from "@earendil-works/elanor-react";
-import { defineFacet, type JsonValue, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
+import { defineFacet, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { rankLabel } from "@earendil-works/pi-roam/v1/mentions";
 import {
@@ -21,25 +21,21 @@ import type { MentionChip } from "@earendil-works/pi-roam/v1/web/mentions";
 import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import {
 	type ComposerButtonProps,
-	type ComposerSegment,
 	composerPart,
 	entryRenderer,
 	type TextSourceProps,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
-import { BranchSummary, type Draft, Moved } from "./contract.ts";
+import { BranchSummary, Moved } from "./contract.ts";
 import { TreeDialog } from "./dialog.tsx";
 import { messages } from "./messages.ts";
-import { OfferCard, Offered, part } from "./offer.tsx";
+import { OfferCard, Offered, Pending, part, segments } from "./offer.tsx";
 import styles from "./tree.module.css";
 
 const web = plugin("session.tree");
 const openTree: Command = { id: web.id("open"), title: messages.message("command"), icon: CallSplitIcon };
 type Place = { session: SessionId; conversation: ConversationKey };
 const Showing = web.pageSlot<Place | undefined>("showing", { initial: undefined });
-// Page-local, not persisted: a jump may mount the next composer before or after
-// its RPC answers. Only the requesting browser gets the prompt to edit.
-const Pending = web.pageSlot<ComposerSegment[] | undefined>("pending", { initial: undefined });
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
@@ -168,19 +164,6 @@ function Launcher({ session, conversation }: Place) {
 	);
 }
 
-export function segments(draft: Draft) {
-	const result: ComposerSegment[] = [];
-	let from = 0;
-	for (const { at, end, label, type, subject } of draft.mentions) {
-		if (at < from || draft.text.slice(at, end) !== `@${label}`) continue;
-		if (from < at) result.push(draft.text.slice(from, at));
-		result.push({ kind: "mention", id: crypto.randomUUID(), type, label, subject: subject as JsonValue });
-		from = end;
-	}
-	if (from < draft.text.length) result.push(draft.text.slice(from));
-	return result;
-}
-
 function DialogHold() {
 	const { t } = useMessages(messages);
 	const [place, setPlace] = usePageSlot(Showing);
@@ -195,8 +178,9 @@ function DialogHold() {
 			<TreeDialog
 				session={place.session}
 				source={place.conversation}
-				onJump={({ conversation, session = place.session, draft, offer }) => {
-					const to = part({ session, conversation });
+				onClose={close}
+				onJump={({ conversation, draft, offer }) => {
+					const to = part({ session: place.session, conversation });
 					if (draft) slotOf(host, Pending, to).set(segments(draft));
 					if (offer) slotOf(host, Offered, to).set(offer);
 					close();

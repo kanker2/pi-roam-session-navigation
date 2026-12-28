@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cp, mkdtemp, readFile, rm } from "node:fs/promises";
+import { cp, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { it } from "node:test";
@@ -111,7 +111,7 @@ it(
 		const offer = (label: string) =>
 			`[...document.querySelectorAll('[data-offer] button')].find(el=>el.innerText.trim()===${JSON.stringify(label)})`;
 		const accept = async () => {
-			await b.wait(offer("Yes"));
+			await b.wait(`${offer("Yes")} && !${offer("Yes")}.disabled`);
 			await shot("offer");
 			await b.evaluate(`(${offer("Yes")}).click()`);
 			await b.wait(`!document.querySelector('[data-offer]')`);
@@ -207,6 +207,7 @@ it(
 		const fork = await b.evaluate<string>("location.pathname + location.search");
 		// A copy that fails leaves no session behind.
 		await rm(original, { recursive: true, force: true });
+		const folders = await readdir(dirname(folder));
 		await page.open(`/w/${pi}/${workspace}?view=pi.transcript.session`);
 		await b.wait(`document.querySelector('${launcher}')`);
 		await b.click(launcher);
@@ -214,6 +215,8 @@ it(
 		await pick("Research question", "Open as a new session");
 		await b.wait(has("could not be copied"));
 		await shot("failed");
+		// The failed session left no folder.
+		assert.deepEqual(await readdir(dirname(folder)), folders);
 		await page.open(fork);
 		await b.wait(has("Fork of Test tree"));
 		await b.wait(`document.querySelector('${launcher}')`);

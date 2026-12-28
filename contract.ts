@@ -6,13 +6,14 @@ import {
 	obj,
 	oneOf,
 	opt,
+	Server,
 	Session,
 	SessionId,
 	type Static,
 	str,
 	unknown,
 } from "@earendil-works/pi-roam/v1";
-import { ConversationKey, PlacedMention } from "@earendil-works/pi-roam/v1/harness";
+import { ConversationKey, Location, PlacedMention } from "@earendil-works/pi-roam/v1/harness";
 import { sessionTreePlugin as plugin } from "./plugin.ts";
 
 // 0 is the point before the first entry. Durable entry ids are session-wide and positive.
@@ -46,7 +47,7 @@ export type Jump = Static<typeof Jump>;
 const Draft = obj({ text: str(), mentions: arr(PlacedMention) });
 export type Draft = Static<typeof Draft>;
 export const Tree = plugin.remote("tree", {
-	version: 7,
+	version: 8,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
@@ -56,20 +57,39 @@ export const Tree = plugin.remote("tree", {
 		preview: method(obj({ id: Entry }), str()),
 		label: method(obj({ id: Entry, label: Label })),
 		jump: method(Jump, obj({ conversation: ConversationKey, draft: opt(Draft) })),
-		/** The entries up to `id`, for `fill` in another session; a prompt is left out and comes as a draft. */
-		copy: method(obj({ id: Entry }), obj({ entries: arr(unknown()), draft: opt(Draft) })),
-		/**
-		 * Starts this session with the chat of another and a copy of its folder `from`, on this session's machine;
-		 * refused once it holds a prompt.
-		 */
-		fill: method(obj({ entries: arr(unknown()), from: opt(str()) }), obj({ conversation: ConversationKey })),
+		/** The chat up to entry `id` and the folder of `conversation`, for `fill` in another session. */
+		export: method(
+			obj({ conversation: ConversationKey, id: Entry }),
+			obj({ entries: arr(unknown()), draft: opt(Draft), from: opt(Location) }),
+		),
+		/** Starts this session with another's chat and a copy of its folder; refused once it holds a prompt. */
+		fill: method(obj({ entries: arr(unknown()), from: opt(Location) }), obj({ conversation: ConversationKey })),
+		/** Removes this session's folder while it is still empty, before a session that could not be filled goes. */
+		discard: method(obj({})),
 		/** What a model says was done after entry `after`, up to `through`. */
 		summarize: method(obj({ conversation: ConversationKey, after: Point, through: Entry }), str()),
 		/** Writes such a summary into a chat. */
 		note: method(obj({ conversation: ConversationKey, from: Entry, text: str({ min: 1 }) })),
 	},
 	ticks: {
-		read: { gives: ["branches", "page", "preview", "copy"] },
-		configure: { gives: ["label", "jump", "fill", "summarize", "note"] },
+		read: { gives: ["branches", "page", "preview"] },
+		configure: { gives: ["label", "jump", "export", "fill", "discard", "summarize", "note"] },
+	},
+});
+
+/**
+ * The server's part of "Open as a new session": it carries the chat from one session's worker to the other's, as the
+ * person. Through the browser it could not: a browser's message to the server stops at 1 MiB.
+ */
+export const Forks = plugin.remote("forks", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: {
+		fork: method(
+			obj({ from: SessionId, conversation: ConversationKey, id: Entry, to: SessionId }),
+			obj({ conversation: ConversationKey, draft: opt(Draft) }),
+		),
 	},
 });

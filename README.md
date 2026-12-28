@@ -59,7 +59,9 @@ The files go to a new scratch folder of the new session, on the same machine (in
 - A git repository gets its own `.git`, also when the folder is a linked worktree: commits in the fork do not reach the original. The list of worktrees is removed.
 - Absolute symbolic links into the folder are changed to point into the copy. Links that point outside stay: a write through them reaches the same file as before.
 - If the folder is a subfolder of a repository, only the subfolder is copied, without git.
-- The copy is refused for a home or root folder, above 2 GiB, or without enough disk space. It needs a POSIX shell. If it fails, no session and no copy stay.
+- The copy is refused for a home or root folder, above 2 GiB, or without enough disk space. It needs a POSIX shell. If it fails, no session and no copy stay, and a card under the message box says why.
+- The tree closes at once, and the card says that the session is being made.
+- The server carries the chat from one session to the other, so its size does not depend on the browser.
 - A session without a folder gets an empty one.
 
 ## Credits
@@ -81,7 +83,7 @@ PI_ROAM_BROWSER_TESTS=1 CHROMIUM_BIN=/usr/bin/chromium npm test
 
 The browser test runs a separate Pi Roam server with a scripted model. Set `PI_TREE_SHOTS` to an existing directory to save desktop and phone screenshots. The harness tests exercise native forks, text preservation, long histories, cancellation, and concurrent sends.
 
-`worker.ts` serves session-scoped operations; `navigation.ts` and `summary.ts` use Durable transactions and a cancellable model task. `web.tsx` contributes the command, composer controls, and transcript renderer. Since this Roam version exposes completions but no plugin send hook, the exact command is handled by composer-scoped key and send-button listeners. Re-run the browser test when updating Roam’s composer.
+`server.ts` moves a chat into a new session; `worker.ts` serves session-scoped operations; `navigation.ts` and `summary.ts` use Durable transactions and a cancellable model task. `web.tsx` contributes the command, composer controls, and transcript renderer. Since this Roam version exposes completions but no plugin send hook, the exact command is handled by composer-scoped key and send-button listeners. Re-run the browser test when updating Roam’s composer.
 
 > [!NOTE]
 > This plugin including the readme below is 100% vibeslop.

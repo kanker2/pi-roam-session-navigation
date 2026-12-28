@@ -61,6 +61,7 @@ export const messages = plugin.messages({
 		openSession: "Open as a new session",
 		forkName: (name: string) => `Fork of ${name}`,
 		forking: "Creating the new session…",
+		forkFailed: (why: string) => `Could not open a new session: ${why}`,
 		notCopied: (why: string) => `The files could not be copied: ${why}`,
 		preview: "Preview",
 		close: "Close",

@@ -1,22 +1,70 @@
 // After leaving a branch: a card under the message box offers to bring a summary of it.
 import { Button } from "@earendil-works/elanor-react";
-import type { SessionId } from "@earendil-works/pi-roam/v1";
+import type { JsonValue, SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { ErrorLine, plugin, useAction, useHeld, useMessages, usePageSlot } from "@earendil-works/pi-roam/v1/web";
-import type { ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
+import type { ComposerButtonProps, ComposerSegment } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useRef } from "react";
-import { Tree } from "./contract.ts";
+import { type Draft, Tree } from "./contract.ts";
 import type { Offer } from "./dialog.tsx";
 import { messages } from "./messages.ts";
 import styles from "./tree.module.css";
 
-// Page-local: only the person who moved is asked.
-export const Offered = plugin("session.tree").pageSlot<Offer | undefined>("offer", { initial: undefined });
 type Place = { session: SessionId; conversation: ConversationKey };
 export const part = ({ session, conversation }: Place) => `${session}/${conversation}`;
 
+// Page-local: only the person who moved is asked.
+export const Offered = plugin("session.tree").pageSlot<Offer | undefined>("offer", { initial: undefined });
+// A jump may mount the next composer before or after its RPC answers. Only the requesting browser gets the prompt.
+export const Pending = plugin("session.tree").pageSlot<ComposerSegment[] | undefined>("pending", {
+	initial: undefined,
+});
+// A new session being made, under the message box of the one it forks: it stays when the tree closes.
+export const Forking = plugin("session.tree").pageSlot<{ error?: string } | undefined>("forking", {
+	initial: undefined,
+});
+
+export function segments(draft: Draft) {
+	const result: ComposerSegment[] = [];
+	let from = 0;
+	for (const { at, end, label, type, subject } of draft.mentions) {
+		if (at < from || draft.text.slice(at, end) !== `@${label}`) continue;
+		if (from < at) result.push(draft.text.slice(from, at));
+		result.push({ kind: "mention", id: crypto.randomUUID(), type, label, subject: subject as JsonValue });
+		from = end;
+	}
+	if (from < draft.text.length) result.push(draft.text.slice(from));
+	return result;
+}
+
 export function OfferCard({ where: { session, conversation } }: ComposerButtonProps) {
-	return session && conversation ? <Waiting session={session} conversation={conversation} /> : null;
+	return session && conversation ? (
+		<>
+			<ForkCard session={session} conversation={conversation} />
+			<Waiting session={session} conversation={conversation} />
+		</>
+	) : null;
+}
+function ForkCard(place: Place) {
+	const { t } = useMessages(messages);
+	const [forking, setForking] = usePageSlot(Forking, part(place));
+	if (!forking) return null;
+	return (
+		<div className={styles.offer} data-fork="">
+			{forking.error ? (
+				<>
+					<div className={styles.ask} role="alert">
+						<ErrorLine text={forking.error} />
+					</div>
+					<Button density="compact" hierarchy="tertiary" onClick={() => setForking(undefined)}>
+						{t("close")}
+					</Button>
+				</>
+			) : (
+				<output className={styles.ask}>{t("forking")}</output>
+			)}
+		</div>
+	);
 }
 function Waiting(place: Place) {
 	const [offer, setOffer] = usePageSlot(Offered, part(place));

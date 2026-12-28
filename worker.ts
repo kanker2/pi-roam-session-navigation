@@ -19,32 +19,47 @@ export default defineFacet((host, self) => {
 		(_params, _principal, _admitted, object) => {
 			const current = object.registry(SessionHarness);
 			const open = async (ctx: Context) => (await until(current, (h) => h !== undefined && !h.closing, ctx))!;
+			// Where this session's own chat works.
+			const own = async (h: Awaited<ReturnType<typeof open>>, ctx: Context) => {
+				const root = conversationKey((await h.durable.root(ctx)).id);
+				const location = await h.location(root, ctx);
+				const env: ExecutionEnv | undefined = location && (await h.env(location, ctx));
+				return { location, env };
+			};
 			return {
 				summarize: async (ask, ctx) => summarizeBranch((await open(ctx)).durable, ask, ctx),
 				note: async ({ conversation, from, text }, ctx) =>
 					note((await open(ctx)).durable, conversationId(conversation), from, text, ctx),
-				copy: async ({ id }, ctx) => copy((await open(ctx)).durable, id, ctx),
+				export: async ({ conversation, id }, ctx) => {
+					const h = await open(ctx);
+					const data = await copy(h.durable, id, ctx);
+					const from = await h.location(conversation, ctx);
+					return { ...data, ...(from ? { from } : {}) };
+				},
 				fill: async ({ entries, from }, ctx) => {
 					const h = await open(ctx);
 					await h.ready(ctx);
-					const files =
-						from === undefined
-							? undefined
-							: async () => {
-									const root = await h.durable.root(ctx);
-									const location = await h.location(conversationKey(root.id), ctx);
-									const env: ExecutionEnv | undefined = location && (await h.env(location, ctx));
-									if (!location || !env) throw invalid("args", "Session tree: the new session has no folder");
-									const why = await copyFolder(env, from, location.folder, ctx);
-									if (why)
-										throw invalid("args", `Session tree: ${why}`, {
-											message: messages.message("notCopied", why),
-										});
-									const undo = () => env.remove(location.folder, { recursive: true, force: true }, ctx);
-									return { folder: location.folder, from, undo };
-								};
-					// Cast: `copy`'s answer, carried here by the page.
+					const files = from
+						? async () => {
+								const { location, env } = await own(h, ctx);
+								if (!location || !env) throw invalid("args", "Session tree: the new session has no folder");
+								if (location.machine !== from.machine)
+									throw invalid("args", "Session tree: the folder is on another machine");
+								const why = await copyFolder(env, from.folder, location.folder, ctx);
+								if (why) throw invalid("args", why, { message: messages.message("notCopied", why) });
+								const undo = () => env.remove(location.folder, { recursive: true, force: true }, ctx);
+								return { folder: location.folder, from: from.folder, undo };
+							}
+						: undefined;
 					return fill(h.durable, entries as EntryRecord[], files, ctx);
+				},
+				discard: async (_args, ctx) => {
+					const { location, env } = await own(await open(ctx), ctx);
+					if (location && env) {
+						const there = await env.listDir(location.folder, ctx);
+						if (there.ok && !there.value.length) await env.remove(location.folder, { recursive: true }, ctx);
+					}
+					return null;
 				},
 				branches: async (_args, ctx) => branches((await open(ctx)).durable, ctx),
 				page: async ({ conversation, after, through }, ctx) =>

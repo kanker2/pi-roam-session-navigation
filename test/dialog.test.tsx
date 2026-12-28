@@ -40,8 +40,9 @@ async function render(t: TestContext, editable: boolean, data = rows) {
 									data.filter((r) => (conversation === source ? r.id < 9 : r.id === 9)),
 								preview: async ({ id }) => data.find((r) => r.id === id)!.text,
 								label: async () => null,
-								copy: async () => ({ entries: [] }),
+								export: async () => ({ entries: [] }),
 								fill: async () => ({ conversation: side }),
+								discard: async () => null,
 								summarize: async () => "",
 								note: async () => null,
 								jump: async (ask) => {
@@ -64,7 +65,7 @@ async function render(t: TestContext, editable: boolean, data = rows) {
 		ctx,
 	);
 	t.after(() => page.close(ctx));
-	page.render(<TreeDialog session={session} source={source} onJump={(to) => went.push(to)} />);
+	page.render(<TreeDialog session={session} source={source} onJump={(to) => went.push(to)} onClose={() => {}} />);
 	await page.screen.findByText("Research");
 	// Messages, of users and Pi, show at first.
 	assert.ok(page.screen.getByText(data.find((r) => r.id === 8)!.text));
