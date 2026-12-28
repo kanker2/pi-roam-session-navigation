@@ -138,42 +138,55 @@ export function copy(harness: Harness, id: number, ctx: Context) {
 	}, ctx);
 }
 
-/** Appends another session's entries to this one's chat; every entry gets a new id. */
+/**
+ * Starts this session's chat with another's entries (each gets a new id), after `files` has put the files in place.
+ * `files` answers the note for the model about them.
+ */
 export async function fill(
 	harness: Harness,
 	entries: readonly EntryRecord[],
-	worktree: string | undefined,
+	files: (() => Promise<{ folder: string; from: string; undo: () => Promise<unknown> }>) | undefined,
 	ctx: Context,
 ) {
 	const root = await harness.root(ctx);
-	return harness.commit(async (tx) => {
+	const empty = async (tx: Tx) => {
 		const mine = await tx.scanEntries({ conversationId: root.id, order: "ascending" }, 128);
 		if (mine.items.some((entry) => prompt(entry))) throw refused("changed");
-		const ids = new Map<EntryId, EntryId>();
-		for (const { id, kind, model, data, head, edits } of entries) {
-			const from = head === id ? "self" : ids.get(head ?? id);
-			const kept = edits?.flatMap((edit) => {
-				const target = ids.get(edit.target);
-				return target === undefined ? [] : [{ ...edit, target }];
-			});
-			const draft: EntryDraft = {
-				kind,
-				...(model === undefined ? {} : { model }),
-				...(data === undefined ? {} : { data }),
-				...(from === undefined ? {} : { head: from }),
-				...(kept === undefined ? {} : { edits: kept }),
-			};
-			ids.set(id, (await tx.appendEntry(root.id, draft)).id);
-		}
-		if (worktree !== undefined) {
-			const content = `This chat goes on in a session of its own, in the git worktree ${worktree}, made from the last commit. Files named above by a full path are in the folder the chat was copied from, where another session may be working: use the same files under ${worktree} instead.`;
-			await tx.appendEntry(Moved, root.id, {
-				data: { folder: worktree },
-				model: [{ role: "user", content, timestamp: epochNow() }],
-			});
-		}
-		return { conversation: conversationKey(root.id) };
-	}, ctx);
+	};
+	await harness.commit(empty, ctx);
+	const copied = await files?.();
+	try {
+		return await harness.commit(async (tx) => {
+			await empty(tx);
+			const ids = new Map<EntryId, EntryId>();
+			for (const { id, kind, model, data, head, edits } of entries) {
+				const from = head === id ? "self" : ids.get(head ?? id);
+				const kept = edits?.flatMap((edit) => {
+					const target = ids.get(edit.target);
+					return target === undefined ? [] : [{ ...edit, target }];
+				});
+				const draft: EntryDraft = {
+					kind,
+					...(model === undefined ? {} : { model }),
+					...(data === undefined ? {} : { data }),
+					...(from === undefined ? {} : { head: from }),
+					...(kept === undefined ? {} : { edits: kept }),
+				};
+				ids.set(id, (await tx.appendEntry(root.id, draft)).id);
+			}
+			if (copied) {
+				const content = `This session is a fork of another one. Its folder ${copied.folder} is a copy of ${copied.from} as it was at the fork, not at this point of the chat. Paths above under ${copied.from} belong to the original, where another session may be working: use ${copied.folder} instead. Terminals and running processes did not come over.`;
+				await tx.appendEntry(Moved, root.id, {
+					data: { folder: copied.folder },
+					model: [{ role: "user", content, timestamp: epochNow() }],
+				});
+			}
+			return { conversation: conversationKey(root.id) };
+		}, ctx);
+	} catch (error) {
+		await copied?.undo();
+		throw error;
+	}
 }
 
 async function idle(tx: Tx, id: ConversationId) {

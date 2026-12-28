@@ -1,4 +1,9 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, readlinkSync } from "node:fs";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
 import { it, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT as ctx, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import { conversationId, conversationKey } from "@earendil-works/pi-roam/v1/harness";
@@ -11,8 +16,10 @@ import {
 	Harness,
 	MemoryStorage,
 	type Models,
+	NodeExecutionEnv,
 } from "@earendil-works/pi-roam/v1/worker";
 import { BranchSummary } from "../contract.ts";
+import { copyFolder } from "../files.ts";
 import { branches, copy, fill, label, navigate, note, page, preview, summarizeBranch } from "../navigation.ts";
 import { SummaryTask } from "../summary.ts";
 
@@ -287,4 +294,37 @@ it("cancels the model request", { timeout: 5000 }, async (t) => {
 	controller.abort();
 	await assert.rejects(summary);
 	await stopped.promise;
+});
+
+it("copies the folder as it is now into a repository of its own, also from a linked worktree", async (t) => {
+	const base = await mkdtemp(join(tmpdir(), "tree-fork-"));
+	t.after(() => rm(base, { recursive: true, force: true }));
+	const repo = join(base, "repo");
+	const work = join(base, "work");
+	const sh = (cwd: string, script: string) => execFileSync("sh", ["-ec", script], { cwd, encoding: "utf8" });
+	await mkdir(repo);
+	sh(
+		repo,
+		"git init -q -b main; git config user.email a@b; git config user.name a; echo one > a; git add a; git commit -qm one; git worktree add -q -b side ../work",
+	);
+	sh(work, `echo staged > b; git add b; echo changed > a; ln -s "${work}/a" link; ln -s /etc/hostname out`);
+	const env = new NodeExecutionEnv({ cwd: base });
+	for (const from of [work, repo]) {
+		const to = join(base, `copy-of-${basename(from)}`);
+		await mkdir(to);
+		assert.equal(await copyFolder(env, from, to, ctx), undefined);
+		assert.equal(sh(to, "git status --porcelain"), sh(from, "git status --porcelain"));
+		assert.equal(sh(to, "git worktree list").trim().split("\n").length, 1);
+		sh(to, "echo more > a; git add -A; git commit -qm two");
+	}
+	const to = join(base, "copy-of-work");
+	assert.equal(readlinkSync(join(to, "link")), join(to, "a"));
+	assert.equal(sh(work, "git log --format=%s; cat a"), "one\nchanged\n");
+	assert.equal(sh(repo, "git log --format=%s; cat a"), "one\none\n");
+	// A folder that is not empty is left alone; a failed copy leaves nothing.
+	assert.match((await copyFolder(env, repo, to, ctx))!, /not empty/);
+	const failed = join(base, "failed");
+	await mkdir(failed);
+	assert.ok(await copyFolder(env, join(base, "missing"), failed, ctx));
+	assert.equal(existsSync(failed), false);
 });

@@ -44,8 +44,6 @@ async function render(t: TestContext, editable: boolean, data = rows) {
 								fill: async () => ({ conversation: side }),
 								summarize: async () => "",
 								note: async () => null,
-								inRepository: async () => false,
-								addWorktree: async () => ({ machine: "local" as never, folder: "/tmp" as never }),
 								jump: async (ask) => {
 									asked.push(ask);
 									return { conversation: side };

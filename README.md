@@ -24,7 +24,7 @@ In the main conversation, send `/tree` by itself, press the branch button in the
 - Press an entry for its menu:
   - **Continue from here**. On your prompt, the new path starts before it and its text and mentions wait unsent in the message box. On an answer or a tool step, the path goes on after it; on the last entry of a branch, this returns to that branch.
   - **Continue after its answer** (your prompts, in **User messages** only): the path goes on after what the prompt led to.
-  - **Open as a new session** copies the chat up to the entry into a new session in the same project. From a prompt, the prompt waits unsent in the message box. In a git repository, the new session can have its own worktree, on a new branch from the last commit; uncommitted changes stay behind.
+  - **Open as a new session** makes at once a session named **Fork of** this one, in the same project. See [Forking into a new session](#forking-into-a-new-session).
   - **Preview** shows the whole entry in a window of its own.
 - Without Configure access, a press previews the entry.
 - The switch at the bottom right changes between the **chat outline** (only the current path) and the **full tree**. In the full tree, each branch follows the entry it leaves, one column to the right of it. The current branch is always the leftmost one. **Show current** moves to the tip, or its closest entry shown, without changing the view.
@@ -44,10 +44,28 @@ After **Continue from here**, **Continue after its answer** or **Open as a new s
 
 The summary covers only what followed the point where the paths part. It is a separate request to the model of the session and can incur model usage. Input is bounded for long branches, favoring recent work. The card is shown only in the browser tab that made the move, and a reload drops it.
 
+## Forking into a new session
+
+The new session is independent of this one.
+
+| Copied | Not copied |
+|---|---|
+| The chat up to the chosen entry, of that branch only. A chosen prompt waits unsent in the message box. | Other branches, subagents, labels. |
+| The folder of the session, as it is now (not as it was at that entry), with uncommitted changes. | Terminals and running processes. |
+| The model and thinking level. A private session stays private. | Compaction and tool settings of the conversation, documents, boards, widgets and other things of the session. |
+
+The files go to a new scratch folder of the new session, on the same machine (in Pi Roam's data folder, `scratch/<session id>`). The original folder is only read.
+
+- A git repository gets its own `.git`, also when the folder is a linked worktree: commits in the fork do not reach the original. The list of worktrees is removed.
+- Absolute symbolic links into the folder are changed to point into the copy. Links that point outside stay: a write through them reaches the same file as before.
+- If the folder is a subfolder of a repository, only the subfolder is copied, without git.
+- The copy is refused for a home or root folder, above 2 GiB, or without enough disk space. It needs a POSIX shell. If it fails, no session and no copy stay.
+- A session without a folder gets an empty one.
+
 ## Credits
 
 - [Alexander01998/pi-roam-tree](https://github.com/Alexander01998/pi-roam-tree): the original plugin.
-- [PedroKlein/pi-roam-plugins](https://github.com/PedroKlein/pi-roam-plugins), [`plugins/tree`](https://github.com/PedroKlein/pi-roam-plugins/tree/main/plugins/tree): the tree layout, the menu of an entry, and **Open as a new session** with its git worktree (MIT, see [LICENSE](LICENSE)).
+- [PedroKlein/pi-roam-plugins](https://github.com/PedroKlein/pi-roam-plugins), [`plugins/tree`](https://github.com/PedroKlein/pi-roam-plugins/tree/main/plugins/tree): the tree layout, the menu of an entry, and **Open as a new session** (MIT, see [LICENSE](LICENSE)).
 
 ## Development
 

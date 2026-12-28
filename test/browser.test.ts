@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { cp, mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
@@ -45,7 +45,9 @@ it(
 				script: [
 					"Initial answer.",
 					"Verbatim research product.",
-					callAnswer("codemode", { code: "return 60 * 77;" }),
+					callAnswer("codemode", {
+						code: 'await tools.write({ path: "marker.txt", content: "kept" }); return 60 * 77;',
+					}),
 					"Computed answer.",
 				],
 			},
@@ -190,12 +192,31 @@ it(
 		await b.settled(sheet);
 		await shot("branches");
 		await pick("Research question", "Open as a new session");
-		await press("Open session");
 		await b.wait(
 			`!location.pathname.endsWith('${workspace}') && !document.querySelector('${sheet}') && document.querySelector('${field}')?.innerText.trim()==='Research question'`,
 		);
 		await accept();
 		await b.wait(`${has("Branch summary")} && ${has("Original prompt")}`);
 		await shot("session");
+		assert.ok(await b.evaluate(has("Fork of Test tree")));
+		// The files came along, into a folder of its own.
+		const folder = /This one works in (\S+)\./.exec(await b.evaluate<string>("document.body.innerText"))![1]!;
+		const original = join(dirname(folder), workspace);
+		assert.notEqual(folder, original);
+		assert.equal(await readFile(join(folder, "marker.txt"), "utf8"), "kept");
+		const fork = await b.evaluate<string>("location.pathname + location.search");
+		// A copy that fails leaves no session behind.
+		await rm(original, { recursive: true, force: true });
+		await page.open(`/w/${pi}/${workspace}?view=pi.transcript.session`);
+		await b.wait(`document.querySelector('${launcher}')`);
+		await b.click(launcher);
+		await view("Messages");
+		await pick("Research question", "Open as a new session");
+		await b.wait(has("could not be copied"));
+		await shot("failed");
+		await page.open(fork);
+		await b.wait(has("Fork of Test tree"));
+		await b.wait(`document.querySelector('${launcher}')`);
+		assert.equal(await b.evaluate(`document.body.innerText.split("Fork of Test tree").length`), 2);
 	},
 );

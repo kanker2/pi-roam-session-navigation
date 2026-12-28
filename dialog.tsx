@@ -36,8 +36,8 @@ import {
 	useState,
 } from "react";
 import { type Draft, LABEL_MAX, Tree } from "./contract.ts";
+import { useFork } from "./fork.ts";
 import { messages } from "./messages.ts";
-import { SessionForm } from "./session-form.tsx";
 import styles from "./tree.module.css";
 import {
 	departure,
@@ -204,7 +204,7 @@ function Browser(props: BrowserProps) {
 		setCursor(node.id);
 		select(node.id);
 	}
-	const [opening, setOpening] = useState<number>();
+	const fork = useFork(props);
 	const jump = useAction(props.edit);
 	// What is left behind by going on from `entry`; nothing where the path only grows.
 	function offer(entry: Point): Offer | undefined {
@@ -265,15 +265,6 @@ function Browser(props: BrowserProps) {
 				list.current.querySelector<HTMLButtonElement>(`[data-point="${point.id}"]`)?.focus();
 		}
 	}
-	if (opening !== undefined)
-		return (
-			<SessionForm
-				{...props}
-				point={opening}
-				offer={offer(model.points.get(opening)!)}
-				back={() => setOpening(undefined)}
-			/>
-		);
 	return (
 		<div className={styles.browser}>
 			<div className={styles.toolbar}>
@@ -369,10 +360,11 @@ function Browser(props: BrowserProps) {
 									point={p}
 									edit={!!props.edit}
 									users={!only.length && filter === "users"}
-									pending={jump.pending}
+									pending={jump.pending || fork.pending}
+									forkable={fork.ready}
 									go={go}
 									preview={() => choose(p)}
-									open={() => setOpening(p.id)}
+									open={() => void fork.open(p.id, offer(p))}
 									trigger={
 										<button
 											type="button"
@@ -432,6 +424,8 @@ function Browser(props: BrowserProps) {
 				)}
 			</div>
 			{jump.error ? <ErrorLine text={jump.error} /> : null}
+			{fork.error ? <ErrorLine text={fork.error} /> : null}
+			{fork.pending ? <output className={styles.note}>{t("forking")}</output> : null}
 			{selected === undefined ? null : (
 				<Preview read={props.read} point={model.points.get(selected)!} close={() => select(undefined)} />
 			)}
@@ -523,6 +517,7 @@ function EntryMenu({
 	edit,
 	users,
 	pending,
+	forkable,
 	go,
 	preview,
 	open,
@@ -533,6 +528,7 @@ function EntryMenu({
 	edit: boolean;
 	users: boolean;
 	pending: boolean;
+	forkable: boolean;
 	go: (entry: Point) => void;
 	preview: () => void;
 	open: () => void;
@@ -544,8 +540,8 @@ function EntryMenu({
 	if (!edit) return cloneElement(trigger, start ? {} : { onClick: preview });
 	const prompt = point.role === "user";
 	const end = prompt && users ? turnEnd(model, point) : undefined;
-	const item = (label: string, icon: ReactNode, act: () => void) => (
-		<Menu.Item key={label} icon={icon} onClick={act} disabled={pending}>
+	const item = (label: string, icon: ReactNode, act: () => void, off = false) => (
+		<Menu.Item key={label} icon={icon} onClick={act} disabled={pending || off}>
 			{label}
 		</Menu.Item>
 	);
@@ -561,7 +557,7 @@ function EntryMenu({
 						{end && end !== point && end.id !== model.tip && !incomplete(end)
 							? item(t("afterAnswer"), <CallSplitIcon />, () => go(end))
 							: null}
-						{!start && !incomplete(point) ? item(t("openSession"), <OpenInNewIcon />, open) : null}
+						{!start && !incomplete(point) ? item(t("openSession"), <OpenInNewIcon />, open, !forkable) : null}
 						{start ? null : item(t("preview"), <SearchIcon />, preview)}
 					</Menu.Popup>
 				</Menu.Positioner>
