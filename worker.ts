@@ -3,7 +3,7 @@ import { type ConversationKey, conversationId } from "@earendil-works/pi-roam/v1
 import { admitBySessionAccess, type EntryRecord, type ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
 import { HarnessPlugins, SessionHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { Tree } from "./contract.ts";
-import { branches, copy, fill, label, navigate, page, preview, refused } from "./navigation.ts";
+import { branches, copy, fill, label, navigate, note, page, preview, refused, summarizeBranch } from "./navigation.ts";
 import { sessionTreePlugin as plugin } from "./plugin.ts";
 import { SummaryTask } from "./summary.ts";
 import { addWorktree, inRepository } from "./worktree.ts";
@@ -25,6 +25,9 @@ export default defineFacet((host, self) => {
 				return location && env ? { location, env } : undefined;
 			};
 			return {
+				summarize: async (ask, ctx) => summarizeBranch((await open(ctx)).durable, ask, ctx),
+				note: async ({ conversation, from, text }, ctx) =>
+					note((await open(ctx)).durable, conversationId(conversation), from, text, ctx),
 				copy: async ({ id }, ctx) => copy((await open(ctx)).durable, id, ctx),
 				// Cast: `copy`'s answer, carried here by the page.
 				fill: async ({ entries, worktree }, ctx) =>

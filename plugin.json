@@ -3,7 +3,7 @@
 	"name": "session.tree",
 	"version": "0.1.0",
 	"title": "Session tree",
-	"description": "Browse, label and branch a session with /tree. Bring a summary and optionally the last answer verbatim to the new branch.",
+	"description": "Browse, label and branch a session with /tree. Go on from any entry, open it as a new session, and bring a summary of the branch you leave.",
 	"icon": "call_split",
 	"requires": ["pi.harness", "pi.sessions", "pi.transcript", "pi.mentions", "pi.commands", "pi.things"]
 }

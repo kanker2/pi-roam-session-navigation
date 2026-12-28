@@ -15,10 +15,11 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useEffect, useState } from "react";
-import { Tree } from "./contract.ts";
+import { type Draft, Tree } from "./contract.ts";
+import type { Destination, Offer } from "./dialog.tsx";
 import { messages } from "./messages.ts";
 import styles from "./tree.module.css";
-import { type Editor, type Model, type Reader, turnEnd } from "./tree.ts";
+import type { Editor, Model, Reader } from "./tree.ts";
 
 type Props = {
 	session: SessionId;
@@ -27,10 +28,12 @@ type Props = {
 	read: Reader;
 	edit?: Editor;
 	point: number;
+	offer?: Offer;
+	onJump: (destination: Destination) => void;
 	back: () => void;
 };
 
-export function SessionForm({ session, source, model, read, edit, point, back }: Props) {
+export function SessionForm({ session, source, model, read, edit, point, offer, onJump, back }: Props) {
 	const { t } = useMessages(messages);
 	const host = useHost();
 	const links = useLinks();
@@ -55,10 +58,9 @@ export function SessionForm({ session, source, model, read, edit, point, back }:
 		});
 	}, [run, read, source]);
 
-	const make = async (context: Context): Promise<WorkspaceId | undefined> => {
+	const make = async (context: Context) => {
 		if (!makes || !running || !edit) return;
-		const id = selected.role === "user" ? turnEnd(model, selected).id : selected.id;
-		const { entries } = await read.copy({ id }, context);
+		const { entries, draft } = await read.copy({ id: selected.id }, context);
 		const worktree = wantsWorktree ? await edit.addWorktree({ conversation: source, name }, context) : undefined;
 		const location = worktree ?? running.location;
 		const { workspace } = await makes.makeWorkspace(
@@ -69,17 +71,29 @@ export function SessionForm({ session, source, model, read, edit, point, back }:
 			},
 			context,
 		);
-		await host.root(async (ctx) => {
+		const filled = await host.root(async (ctx) => {
 			const made = withTicks(await ctx.get(Tree, { session: sessionOf(workspace) }), "configure");
-			await made?.fill({ entries, ...(worktree ? { worktree: worktree.folder } : {}) }, ctx);
+			return made?.fill({ entries, ...(worktree ? { worktree: worktree.folder } : {}) }, ctx);
 		}, context);
-		return workspace;
+		return { workspace, conversation: filled?.conversation, draft };
 	};
 
 	async function open() {
 		const result = await action.run(make);
-		if (result.kind === "done" && result.value !== undefined)
-			links.open({ kind: "workspace", workspace: result.value });
+		if (result.kind !== "done" || !result.value) return;
+		const {
+			workspace,
+			conversation,
+			draft,
+		}: { workspace: WorkspaceId; conversation?: ConversationKey; draft?: Draft } = result.value;
+		links.open({ kind: "workspace", workspace });
+		if (conversation)
+			onJump({
+				session: sessionOf(workspace),
+				conversation,
+				...(draft ? { draft } : {}),
+				...(offer ? { offer } : {}),
+			});
 	}
 
 	return (

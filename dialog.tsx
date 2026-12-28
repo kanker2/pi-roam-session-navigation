@@ -1,13 +1,11 @@
 import { Markdown } from "@earendil-works/elanor-markdown/react";
-import { Button, IconButton } from "@earendil-works/elanor-react";
+import { Button, IconButton, Modal } from "@earendil-works/elanor-react";
 import { type SessionId, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
-	ArrowBackIcon,
 	ArrowDownwardIcon,
 	BuildIcon,
 	CallSplitIcon,
-	ChatBubbleIcon,
 	CheckIcon,
 	ChevronRightIcon,
 	EditIcon,
@@ -37,12 +35,11 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { type Draft, FOCUS_MAX, LABEL_MAX, Tree } from "./contract.ts";
+import { type Draft, LABEL_MAX, Tree } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { SessionForm } from "./session-form.tsx";
 import styles from "./tree.module.css";
 import {
-	branchTip,
 	departure,
 	type Editor,
 	type Extra,
@@ -59,7 +56,9 @@ import {
 	turnEnd,
 } from "./tree.ts";
 
-type Destination = { conversation: ConversationKey; draft?: Draft };
+// The branch a jump leaves, to summarize into the chat it goes to if the person asks.
+export type Offer = { session: SessionId; conversation: ConversationKey; after: number; through: number };
+export type Destination = { conversation: ConversationKey; session?: SessionId; draft?: Draft; offer?: Offer };
 type Props = { session: SessionId; source: ConversationKey; onJump: (destination: Destination) => void };
 type Ready = Props & { read: Reader; edit?: Editor };
 
@@ -128,6 +127,7 @@ function Browser(props: BrowserProps) {
 		[model, mode],
 	);
 	const [folded, setFolded] = useState(new Set<number>());
+	// The entry shown in the preview window.
 	const [selected, select] = useState<number>();
 	const [cursor, setCursor] = useState(model.tip);
 	// Switches that are on take the selector's place; with both, either kind shows.
@@ -160,15 +160,10 @@ function Browser(props: BrowserProps) {
 	useLayoutEffect(() => {
 		if (!window.matchMedia("(pointer: coarse)").matches) query.current?.focus({ preventScroll: true });
 	}, []);
-	const restore = useRef(false);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: scroll when the cursor moves
 	useLayoutEffect(() => {
-		if (selected !== undefined || !here) return;
-		if (restore.current) {
-			current.current?.focus({ preventScroll: true });
-			restore.current = false;
-		}
 		current.current?.scrollIntoView?.({ block: "nearest" });
-	}, [selected, here]);
+	}, [here]);
 	// "Show current" keeps the view: it goes to the tip, or to its closest entry shown.
 	function locate() {
 		const row = rows[visible(model.tip) ?? 0];
@@ -211,11 +206,22 @@ function Browser(props: BrowserProps) {
 	}
 	const [opening, setOpening] = useState<number>();
 	const jump = useAction(props.edit);
-	async function go(target: number) {
+	// What is left behind by going on from `entry`; nothing where the path only grows.
+	function offer(entry: Point): Offer | undefined {
+		const before = entry.role === "user" ? model.points.get(entry.parent)! : entry;
+		const { common, count } = departure(model, before);
+		// Editing the unanswered prompt at the end leaves nothing but itself.
+		if (count <= (entry.role === "user" && entry.id === model.tip ? 1 : 0)) return;
+		return { session: props.session, conversation: props.source, after: common, through: model.tip };
+	}
+	async function go(entry: Point) {
 		const edit = props.edit;
 		if (!edit) return;
-		const result = await jump.run((ctx) => edit.jump({ source: props.source, tip: model.tip, target }, ctx));
-		if (result.kind === "done") props.onJump(result.value);
+		const left = offer(entry);
+		const result = await jump.run((ctx) =>
+			edit.jump({ source: props.source, tip: model.tip, target: entry.id }, ctx),
+		);
+		if (result.kind === "done") props.onJump({ ...result.value, ...(left ? { offer: left } : {}) });
 	}
 	function key(event: KeyboardEvent) {
 		if (event.nativeEvent.isComposing || !here) return;
@@ -259,16 +265,13 @@ function Browser(props: BrowserProps) {
 				list.current.querySelector<HTMLButtonElement>(`[data-point="${point.id}"]`)?.focus();
 		}
 	}
-	if (opening !== undefined) return <SessionForm {...props} point={opening} back={() => setOpening(undefined)} />;
-	if (selected !== undefined)
+	if (opening !== undefined)
 		return (
-			<Details
+			<SessionForm
 				{...props}
-				point={model.points.get(selected)!}
-				back={() => {
-					restore.current = true;
-					select(undefined);
-				}}
+				point={opening}
+				offer={offer(model.points.get(opening)!)}
+				back={() => setOpening(undefined)}
 			/>
 		);
 	return (
@@ -365,9 +368,10 @@ function Browser(props: BrowserProps) {
 									model={model}
 									point={p}
 									edit={!!props.edit}
+									users={!only.length && filter === "users"}
 									pending={jump.pending}
 									go={go}
-									details={() => choose(p)}
+									preview={() => choose(p)}
 									open={() => setOpening(p.id)}
 									trigger={
 										<button
@@ -428,6 +432,9 @@ function Browser(props: BrowserProps) {
 				)}
 			</div>
 			{jump.error ? <ErrorLine text={jump.error} /> : null}
+			{selected === undefined ? null : (
+				<Preview read={props.read} point={model.points.get(selected)!} close={() => select(undefined)} />
+			)}
 			<div className={styles.controls}>
 				<div className={styles.column}>
 					<div className={styles.extras}>
@@ -509,41 +516,37 @@ function time(value: number) {
 
 // Deeper columns share the last one, so the text keeps some width.
 const column = (lane: number) => Math.min(lane, 7);
-// What a person does from an entry. Without Configure access, a press only shows it.
+// What a person does from an entry. Without Configure access, a press only previews it.
 function EntryMenu({
 	model,
 	point,
 	edit,
+	users,
 	pending,
 	go,
-	details,
+	preview,
 	open,
 	trigger,
 }: {
 	model: Model;
 	point: Point;
 	edit: boolean;
+	users: boolean;
 	pending: boolean;
-	go: (target: number) => void;
-	details: () => void;
+	go: (entry: Point) => void;
+	preview: () => void;
 	open: () => void;
 	trigger: ReactElement<{ onClick?: () => void }>;
 }) {
 	const { t } = useMessages(messages);
 	const popup = usePopup();
-	if (!edit) return cloneElement(trigger, { onClick: details });
+	const start = point.id === 0;
+	if (!edit) return cloneElement(trigger, start ? {} : { onClick: preview });
 	const prompt = point.role === "user";
-	const offPath = !model.active.has(point.id);
-	const tip = offPath ? branchTip(model, point) : point;
-	const end = prompt ? turnEnd(model, point) : point;
-	const canSwitch = offPath && tip.role !== "user" && !incomplete(tip);
-	// Going on from a prompt without an answer is editing it; a branch's end is a switch.
-	const canContinue =
-		!incomplete(end) && end.id !== model.tip && !(prompt && end === point) && !(canSwitch && end.id === tip.id);
-	const item = (label: string, icon: ReactNode, act: () => void, hint?: string) => (
+	const end = prompt && users ? turnEnd(model, point) : undefined;
+	const item = (label: string, icon: ReactNode, act: () => void) => (
 		<Menu.Item key={label} icon={icon} onClick={act} disabled={pending}>
 			{label}
-			{hint ? <span className={styles.explain}> {hint}</span> : null}
 		</Menu.Item>
 	);
 	return (
@@ -552,19 +555,14 @@ function EntryMenu({
 			<Menu.Portal>
 				<Menu.Positioner align="end" sideOffset={2}>
 					<Menu.Popup>
-						{canSwitch ? item(t("switchTo"), <ChatBubbleIcon />, () => go(tip.id)) : null}
-						{prompt ? item(t("editAgain"), <EditIcon />, () => go(point.id)) : null}
-						{canContinue
-							? item(
-									t(point.id === 0 ? "newPath" : prompt ? "afterAnswer" : "continueHere"),
-									<CallSplitIcon />,
-									() => go(end.id),
-								)
+						{!incomplete(point) && (prompt || point.id !== model.tip)
+							? item(t("continueHere"), prompt ? <EditIcon /> : <CallSplitIcon />, () => go(point))
 							: null}
-						{point.id !== 0 && !incomplete(end)
-							? item(t("openSession"), <OpenInNewIcon />, open, t("openSessionHint"))
+						{end && end !== point && end.id !== model.tip && !incomplete(end)
+							? item(t("afterAnswer"), <CallSplitIcon />, () => go(end))
 							: null}
-						{item(t("details"), <SearchIcon />, details)}
+						{!start && !incomplete(point) ? item(t("openSession"), <OpenInNewIcon />, open) : null}
+						{start ? null : item(t("preview"), <SearchIcon />, preview)}
 					</Menu.Popup>
 				</Menu.Positioner>
 			</Menu.Portal>
@@ -703,209 +701,52 @@ function PointTitle({ point }: { point: Point }) {
 	);
 }
 
-type DetailsProps = BrowserProps & { point: Point; back: () => void };
-function Details({ point, model, source, read, edit, onJump, saveLabel, back, reload }: DetailsProps) {
+// The whole entry, rendered as in the chat, in a window of its own over the tree.
+function Preview({ point, read, close }: { point: Point; read: Reader; close: () => void }) {
 	const { t } = useMessages(messages);
 	const [text, setText] = useState<string>();
 	const preview = useAction(read);
 	const { overlap } = preview;
-	const [label, setLabel] = useState(point.label ?? "");
-	const save = useAction(edit);
-	const jump = useAction(edit);
-	const [summary, setSummary] = useState(false);
-	const [focus, setFocus] = useState("");
-	const [keep, setKeep] = useState(false);
-	const cancel = useRef<AbortController | undefined>(undefined);
-	const { common, last, count } = useMemo(() => departure(model, point), [model, point]);
-	const labelId = point.labelId ?? point.id;
-	const changed = label.trim() !== (point.label ?? "");
-	const user = point.role === "user";
-	// Editing goes back one entry, even when the prompt itself is current.
-	const alreadyHere = point.id === model.tip && (!user || summary);
-	const start = point.id === 0;
-	const resume = model.tips.has(point.id) && !summary;
-	const locked = jump.pending || save.pending;
-	const title = useRef<HTMLDivElement>(null);
-	useLayoutEffect(() => {
-		title.current?.focus();
-	}, []);
 	useEffect(() => {
-		if (start) return;
 		const c = new AbortController();
 		void overlap((ctx) => read.preview({ id: point.id }, withAbortSignal(c.signal, ctx))).then((result) => {
 			if (result.kind === "done") setText(result.value);
 		});
 		return () => c.abort();
-	}, [point.id, start, overlap, read]);
-	useEffect(() => () => cancel.current?.abort(), []);
-	async function applyLabel() {
-		if (!edit) return;
-		const value = label.trim();
-		const result = await save.run((ctx) => edit.label({ id: labelId, label: value }, ctx));
-		if (result.kind === "done") saveLabel(point, value);
-	}
-	async function go() {
-		if (!edit || locked || alreadyHere || incomplete(point)) return;
-		const c = new AbortController();
-		cancel.current = c;
-		const result = await jump.run(async (ctx) => {
-			const context = withAbortSignal(c.signal, ctx);
-			if (changed) {
-				await edit.label({ id: labelId, label: label.trim() }, context);
-				saveLabel(point, label.trim());
-			}
-			return edit.jump(
-				{
-					source,
-					tip: model.tip,
-					target: point.id,
-					...(summary ? { summary: { focus: focus.trim(), ...(keep && last ? { keep: last.id } : {}) } } : {}),
-				},
-				context,
-			);
-		});
-		if (result.kind === "done") onJump(result.value);
-	}
-	function note() {
-		if (!edit) return t("readOnly");
-		if (incomplete(point)) return t("incomplete");
-		if (alreadyHere) return t("here");
-		if (start) return t("startText");
-		if (user) return t(summary ? "afterPrompt" : "edit");
-		if (resume) return t("resume");
-		return point.includes ? t("afterTools") : t("fork");
-	}
-	const why = jump.error || save.error;
+	}, [point.id, overlap, read]);
+	const body = text ?? (preview.pending ? t("previewing") : point.text);
 	return (
-		<div className={styles.details}>
-			<div className={styles.toolbar} ref={title} tabIndex={-1}>
-				<Button
-					hierarchy="tertiary"
-					density="compact"
-					iconStart={<ArrowBackIcon />}
-					onClick={back}
-					disabled={locked}
-				>
-					{t("back")}
-				</Button>
-				<PointTitle point={point} />
-				{point.time ? <time className={styles.when}>{new Date(point.time).toLocaleString()}</time> : null}
-			</div>
-			{preview.error ? <ErrorLine text={preview.error} /> : null}
-			{!start
-				? (() => {
-						const body = text ?? (preview.pending ? t("previewing") : point.text);
-						return (
+		<Modal.Root
+			open
+			onOpenChange={(open) => {
+				if (!open) close();
+			}}
+		>
+			<Modal.Portal>
+				<Modal.Backdrop />
+				<Modal.Viewport>
+					<Modal.Popup className={styles.window}>
+						<div className={styles.details}>
+							<div className={styles.toolbar}>
+								<Modal.Title className={styles.hidden}>{t("preview")}</Modal.Title>
+								<PointTitle point={point} />
+								{point.time ? (
+									<time className={styles.when}>{new Date(point.time).toLocaleString()}</time>
+								) : null}
+							</div>
+							{preview.error ? <ErrorLine text={preview.error} /> : null}
 							<div className={isProse(point) ? `${styles.preview} ${styles.prose}` : styles.preview}>
 								{isProse(point) ? <Markdown text={body} /> : body}
 							</div>
-						);
-					})()
-				: null}
-			{!start && edit ? (
-				<div className={styles.toolbar}>
-					<label className={styles.search}>
-						<KeepIcon />
-						<input
-							aria-label={t("label")}
-							placeholder={t("label")}
-							maxLength={LABEL_MAX}
-							disabled={locked}
-							value={label}
-							onChange={(e) => setLabel(e.target.value)}
-							onKeyDown={(e) => {
-								if (e.key === "Enter" && !e.nativeEvent.isComposing && changed) void applyLabel();
-							}}
-						/>
-					</label>
-					{changed ? (
-						<Button hierarchy="secondary" density="compact" onClick={applyLabel} disabled={locked}>
-							{label.trim() ? t("save") : t("remove")}
-						</Button>
-					) : point.label ? (
-						<span className={styles.saved}>
-							<CheckIcon />
-							{t("saved")}
-						</span>
-					) : null}
-				</div>
-			) : null}
-			<div className={styles.note} aria-live="polite">
-				{note()}
-			</div>
-			{!alreadyHere && !incomplete(point) && edit ? (
-				<>
-					{count > 0 ? (
-						<div className={styles.options}>
-							<label className={styles.choice}>
-								<input
-									type="checkbox"
-									checked={summary}
-									disabled={locked}
-									onChange={(e) => setSummary(e.target.checked)}
-								/>
-								{t(user && common === point.id ? "summarizeAfterPrompt" : "carry")}
-							</label>
-							{summary ? (
-								<div className={styles.more}>
-									<textarea
-										className={styles.focus}
-										rows={2}
-										placeholder={t("focus")}
-										aria-label={t("focus")}
-										maxLength={FOCUS_MAX}
-										value={focus}
-										disabled={locked}
-										onChange={(e) => setFocus(e.target.value)}
-									/>
-									<label className={styles.choice}>
-										<input
-											type="checkbox"
-											checked={keep}
-											disabled={locked || !last}
-											onChange={(e) => setKeep(e.target.checked)}
-										/>
-										{t("keep")}
-									</label>
-									<div className={styles.explain}>{last ? t("original") : t("notAvailable")}</div>
-									{last ? <div className={styles.quote}>{last.text}</div> : null}
-								</div>
-							) : null}
+							<div className={styles.foot}>
+								<Button hierarchy="secondary" onClick={close}>
+									{t("close")}
+								</Button>
+							</div>
 						</div>
-					) : null}
-					{why ? (
-						<div role="alert">
-							<ErrorLine text={why} />
-							<Button hierarchy="tertiary" onClick={reload}>
-								{t("refresh")}
-							</Button>
-						</div>
-					) : null}
-					<div className={styles.foot}>
-						<span>{t("scope")}</span>
-						{jump.pending && summary ? (
-							<Button hierarchy="tertiary" onClick={() => cancel.current?.abort()}>
-								{t("cancel")}
-							</Button>
-						) : null}
-						<Button hierarchy="primary" disabled={locked} pending={jump.pending} onClick={go}>
-							{jump.pending
-								? summary
-									? t("summing")
-									: t("jumping")
-								: summary
-									? t("summarize")
-									: user
-										? t("editPrompt")
-										: start
-											? t("newPath")
-											: t("jump")}
-						</Button>
-					</div>
-				</>
-			) : save.error ? (
-				<ErrorLine text={save.error} />
-			) : null}
-		</div>
+					</Modal.Popup>
+				</Modal.Viewport>
+			</Modal.Portal>
+		</Modal.Root>
 	);
 }

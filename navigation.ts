@@ -2,7 +2,6 @@ import { type Context, epochNow, invalid } from "@earendil-works/pi-roam/v1";
 import { conversationId, conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	AgentDoc,
-	AssistantEntry,
 	type ConversationId,
 	type Cursor,
 	configure,
@@ -16,7 +15,7 @@ import {
 	type Tx,
 } from "@earendil-works/pi-roam/v1/worker";
 import { type Branch, BranchSummary, type Jump, Moved } from "./contract.ts";
-import { answer, prompt, replay } from "./entries.ts";
+import { prompt } from "./entries.ts";
 import { messages } from "./messages.ts";
 import { sessionTreePlugin as plugin } from "./plugin.ts";
 import { summarize } from "./summary.ts";
@@ -31,7 +30,7 @@ const Labels = defineDoc<{ labels: Record<string, string> }>({
 	checkpointWhen: () => true,
 });
 
-export function refused(reason: "busy" | "changed" | "empty" | "missing" | "running" | "incomplete") {
+export function refused(reason: "busy" | "changed" | "missing" | "running" | "incomplete") {
 	return invalid("args", `Session tree: ${reason}`, { message: messages.message(reason) });
 }
 
@@ -97,21 +96,45 @@ export function label(harness: Harness, id: number, value: string, ctx: Context)
 	}, ctx);
 }
 
+// Where a new path leaves from at `selected`: after it, or before a prompt, which
+// comes back as a draft to edit.
+async function cutAt(tx: Tx, selected: EntryRecord | undefined) {
+	const draft = selected ? prompt(selected) : undefined;
+	// Use the actual preceding entry, not id-1: subagents share the ID space.
+	const cutoff =
+		selected && draft
+			? (
+					await tx.scanEntries(
+						{
+							conversationId: selected.conversationId,
+							maxEntryId: (selected.id - 1) as EntryId,
+							order: "descending",
+						},
+						1,
+					)
+				).items[0]
+			: selected;
+	const base = cutoff && (await safeBase(tx, cutoff, !!draft));
+	if (cutoff && !base) throw refused("incomplete");
+	return { draft, base };
+}
+
 /** Everything a chat holds up to entry `id`, to carry on in another session. */
 export function copy(harness: Harness, id: number, ctx: Context) {
 	return harness.commit(async (tx) => {
 		const selected = await point(tx, id);
-		const base = await safeBase(tx, selected, false);
-		if (!base) throw refused("incomplete");
-		const query = { conversationId: selected.conversationId, maxEntryId: base.id, order: "ascending" as const };
+		const { draft, base } = await cutAt(tx, selected);
 		const entries: EntryRecord[] = [];
-		let cursor: Cursor | undefined;
-		do {
-			const page = await tx.scanEntries(query, 128, cursor);
-			entries.push(...page.items);
-			cursor = page.next;
-		} while (cursor);
-		return { entries };
+		if (base) {
+			const query = { conversationId: selected.conversationId, maxEntryId: base.id, order: "ascending" as const };
+			let cursor: Cursor | undefined;
+			do {
+				const page = await tx.scanEntries(query, 128, cursor);
+				entries.push(...page.items);
+				cursor = page.next;
+			} while (cursor);
+		}
+		return { entries, ...(draft ? { draft } : {}) };
 	}, ctx);
 }
 
@@ -149,34 +172,13 @@ export async function fill(
 				model: [{ role: "user", content, timestamp: epochNow() }],
 			});
 		}
-		return null;
+		return { conversation: conversationKey(root.id) };
 	}, ctx);
 }
 
 async function idle(tx: Tx, id: ConversationId) {
 	const live = await tx.doc(LiveDoc, id);
 	if (live.run || live.compactions?.length || (await tx.doc(InboxDoc, id)).items.length) throw refused("busy");
-}
-
-// A fork is a sequence of inclusive cutoffs. The first shared conversation on the
-// way back to the root, at the smaller of its two cutoffs, ends the common prefix.
-async function common(tx: Tx, source: ConversationId, tip: number, target: ConversationId, at: number) {
-	const path = new Map<ConversationId, number>();
-	for (;;) {
-		path.set(source, tip);
-		const { parent } = await topLevel(tx, source);
-		if (!parent) break;
-		source = parent.conversationId;
-		tip = Math.min(tip, parent.at);
-	}
-	for (;;) {
-		const end = path.get(target);
-		if (end !== undefined) return Math.min(end, at);
-		const { parent } = await topLevel(tx, target);
-		if (!parent) return 0;
-		target = parent.conversationId;
-		at = Math.min(at, parent.at);
-	}
 }
 
 async function checkSource(tx: Tx, source: ConversationId, tip: number) {
@@ -193,52 +195,16 @@ export async function navigate(harness: Harness, ask: Jump, stillMain: () => boo
 		if (!stillMain()) throw refused("changed");
 	};
 	check();
-	const plan = await harness.commit(async (tx) => {
+	return harness.commit(async (tx) => {
 		await checkSource(tx, source, ask.tip);
-		const selected = ask.target ? await point(tx, ask.target) : undefined;
-		// A summary follows the selected entry, even for a prompt. Only a plain jump
-		// edits a prompt, branching before it and returning a composer draft.
-		const draft = selected && !ask.summary ? prompt(selected) : undefined;
-		if (!draft && ask.target === ask.tip) throw refused("changed");
-		// Use the actual preceding entry, not id-1: subagents share the ID space.
-		const cutoff =
-			selected && draft
-				? (
-						await tx.scanEntries(
-							{
-								conversationId: selected.conversationId,
-								maxEntryId: (selected.id - 1) as EntryId,
-								order: "descending",
-							},
-							1,
-						)
-					).items[0]
-				: selected;
-		const base = cutoff && (await safeBase(tx, cutoff, !!draft));
-		if (cutoff && !base) throw refused("incomplete");
-		if (!draft && base?.id === ask.tip) throw refused("changed");
-		const after = base ? await common(tx, source, ask.tip, base.conversationId, base.id) : 0;
-		if (ask.summary && after === ask.tip) throw refused("empty");
-		return { draft, base, after };
-	}, ctx);
-	check();
-	const summary = ask.summary
-		? await summarize(harness, source, { ...ask.summary, after: plan.after, through: ask.tip }, ctx)
-		: undefined;
-	const { base, draft } = plan;
-	const keep = ask.summary?.keep;
-	check();
-	const destination = await harness.commit(async (tx) => {
-		// Summarization is outside the transaction. Don't strand a new message or a
-		// running turn by switching from a now stale snapshot.
-		await checkSource(tx, source, ask.tip);
+		const { draft, base } = await cutAt(tx, ask.target ? await point(tx, ask.target) : undefined);
+		if (!draft && (ask.target === ask.tip || base?.id === ask.tip)) throw refused("changed");
 		check();
-		if (base && !draft && !summary && (await tx.latestEntryId(base.conversationId)) === base.id) {
+		const result = (id: ConversationId) => ({ conversation: conversationKey(id), ...(draft ? { draft } : {}) });
+		if (base && !draft && (await tx.latestEntryId(base.conversationId)) === base.id) {
 			await idle(tx, base.conversationId);
-			return base.conversationId; // An existing tip: resume it, including its draft.
+			return result(base.conversationId); // An existing tip: resume it, including its draft.
 		}
-		const preserved = keep ? answer(await point(tx, keep)) : undefined;
-		if (keep && !preserved) throw refused("changed");
 		const agent = await tx.doc(AgentDoc, source);
 		const options = { ownership: { kind: "ownerless" as const } };
 		const fork = base
@@ -246,18 +212,31 @@ export async function navigate(harness: Harness, ask: Jump, stillMain: () => boo
 			: await tx.createConversation(options);
 		if (agent.model)
 			await configure(tx, fork.id, { model: { ...agent.model }, thinkingLevel: agent.thinkingLevel ?? null });
-		if (summary) {
-			const timestamp = epochNow();
-			// Not a compaction head: the destination's history must stay in context.
-			await tx.appendEntry(BranchSummary, fork.id, {
-				data: { from: ask.tip, ...(keep ? { kept: keep } : {}) },
-				model: [{ role: "user", content: `<branch_summary>\n${summary}\n</branch_summary>`, timestamp }],
-			});
-			if (preserved) await tx.appendEntry(AssistantEntry, fork.id, { model: [replay(preserved, timestamp)] });
-		}
-		check();
-		return fork.id;
+		return result(fork.id);
 	}, ctx);
-	check();
-	return { conversation: conversationKey(destination), ...(draft ? { draft } : {}) };
+}
+
+/** Summarize what one branch did after `after`, with the session's model. */
+export async function summarizeBranch(
+	harness: Harness,
+	{ conversation, after, through }: { conversation: string; after: number; through: number },
+	ctx: Context,
+) {
+	const source = conversationId(conversation as Jump["source"]);
+	await harness.commit((tx) => topLevel(tx, source), ctx);
+	return summarize(harness, source, { after, through }, ctx);
+}
+
+/** Add a summary of another branch to a chat, for its model to read. */
+export async function note(harness: Harness, id: ConversationId, from: number, text: string, ctx: Context) {
+	await harness.commit((tx) => topLevel(tx, id), ctx);
+	const target = await harness.conversation(id, ctx);
+	if (!target) throw refused("missing");
+	const entry: EntryDraft = {
+		kind: BranchSummary.kind,
+		data: { from },
+		model: [{ role: "user", content: `<branch_summary>\n${text}\n</branch_summary>`, timestamp: epochNow() }],
+	};
+	await target.submit({ type: "write", entry }, ctx);
+	return null;
 }

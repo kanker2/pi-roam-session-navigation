@@ -30,6 +30,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { BranchSummary, type Draft, Moved } from "./contract.ts";
 import { TreeDialog } from "./dialog.tsx";
 import { messages } from "./messages.ts";
+import { OfferCard, Offered, part } from "./offer.tsx";
 import styles from "./tree.module.css";
 
 const web = plugin("session.tree");
@@ -39,12 +40,12 @@ const Showing = web.pageSlot<Place | undefined>("showing", { initial: undefined 
 // Page-local, not persisted: a jump may mount the next composer before or after
 // its RPC answers. Only the requesting browser gets the prompt to edit.
 const Pending = web.pageSlot<ComposerSegment[] | undefined>("pending", { initial: undefined });
-const part = ({ session, conversation }: Place) => `${session}/${conversation}`;
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	command(self, openTree);
 	composerPart(self, { slot: "controls", part: web.id("button"), component: TreeButton });
+	composerPart(self, { slot: "below", part: web.id("offer"), component: OfferCard });
 	composerPart(self, {
 		slot: "suggestions",
 		part: web.id("suggestions"),
@@ -194,8 +195,10 @@ function DialogHold() {
 			<TreeDialog
 				session={place.session}
 				source={place.conversation}
-				onJump={({ conversation, draft }) => {
-					if (draft) slotOf(host, Pending, part({ session: place.session, conversation })).set(segments(draft));
+				onJump={({ conversation, session = place.session, draft, offer }) => {
+					const to = part({ session, conversation });
+					if (draft) slotOf(host, Pending, to).set(segments(draft));
+					if (offer) slotOf(host, Offered, to).set(offer);
 					close();
 				}}
 			/>

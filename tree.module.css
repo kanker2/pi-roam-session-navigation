@@ -626,3 +626,25 @@ div:has(> .browser) {
 		text-align: right;
 	}
 }
+.window {
+	width: min(44rem, calc(100vw - 32px));
+}
+.window .preview {
+	max-height: 70dvh;
+}
+/* The offer to summarize the branch just left, under the message box. */
+.offer {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	flex: 1 0 100%;
+	gap: 8px;
+	padding: 6px 6px 6px 12px;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: 9px;
+	font-size: 13px;
+}
+.ask {
+	flex: 1;
+	min-width: 12rem;
+}

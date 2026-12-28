@@ -8,15 +8,16 @@
 - Show the time left of each node. "Show current" keeps the selected view.
 - Label an entry from its row in the tree.
 - Show messages (yours and the assistant's) by default.
-- Press an entry for a menu of what to do from it, including **Open as a new session**, with an optional git worktree.
+- Press an entry for its menu: **Continue from here**, **Continue after its answer**, **Open as a new session** (with an optional git worktree) and **Preview**.
 - Draw each branch after the entry it leaves, one column to the right.
+- After leaving a branch, a card under the message box offers to summarize it. This replaces the summary options of the preview and **Keep last answer verbatim**.
+- The tree layout, the entry menu and **Open as a new session** are adapted from [PedroKlein/pi-roam-plugins `plugins/tree`](https://github.com/PedroKlein/pi-roam-plugins/tree/main/plugins/tree) (MIT).
 - Draw branch tips as a dot inside a ring.
-- With a summary, jumping to a prompt keeps it in history and puts the summary immediately after it. Without a summary, the prompt still opens for editing.
 
 ### Fixed
 
 - Do not freeze the page when no ancestor of the selected entry is visible.
-- Allow **Edit prompt** on the current prompt without switching branches first.
+- Allow editing the current prompt without switching branches first.
 - Show each tool step with its saved results and jump after the whole step, including parallel calls. This prevents a successful tool from appearing interrupted after a jump. Existing branches stay unchanged.
 
 ## [0.1.0]

@@ -21,7 +21,7 @@ import {
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 it(
-	"runs /tree, jumps with summary + answer to an answer, tool step and prompt, resumes a tip and edits a prompt",
+	"runs /tree, goes on from entries, summarizes the branch left, edits a prompt and opens a new session",
 	{ skip: BROWSER_SKIP, timeout: 150000 },
 	async (t) => {
 		// Test a clean plugin folder outside the built-in plugins under node_modules.
@@ -41,15 +41,12 @@ it(
 			{
 				workspace: pi,
 				by: as,
+				// The answer is picked by the number of assistant messages the model receives.
 				script: [
 					"Initial answer.",
 					"Verbatim research product.",
-					"Continued from the preserved answer.",
 					callAnswer("codemode", { code: "return 60 * 77;" }),
 					"Computed answer.",
-					"Response after the tool jump.",
-					callAnswer("codemode", { code: 'return "Raw paper contents";' }),
-					"Findings from the paper.",
 				],
 			},
 			ctx,
@@ -99,13 +96,23 @@ it(
 				`{const t=document.querySelector('${sheet} [aria-label="Full tree"]');if(t.getAttribute('aria-checked')==='false')t.click();document.querySelector('${sheet} button[aria-label="${name}"]').click();}`,
 			);
 		};
-		// A row opens its menu; "Preview and summarize…" shows the entry.
-		const preview = async (row: string) => {
+		// A row opens its menu.
+		const menu = (item: string) =>
+			`[...document.querySelectorAll('[role="menuitem"]')].find(el=>el.innerText.trim()===${JSON.stringify(item)})`;
+		const pick = async (text: string, item: string) => {
+			const row = `[...document.querySelectorAll('[data-point]')].find(el=>el.innerText.includes(${JSON.stringify(text)})&&!el.hasAttribute('aria-current'))`;
+			await b.wait(row);
 			await b.evaluate(`(${row}).click()`);
-			const item = `[...document.querySelectorAll('[role="menuitem"]')].find(el=>el.innerText.includes('Preview and summarize'))`;
-			await b.wait(item);
-			await b.evaluate(`(${item}).click()`);
-			await b.wait(`document.querySelector('${sheet} [class*="details"]')`);
+			await b.wait(menu(item));
+			await b.evaluate(`(${menu(item)}).click()`);
+		};
+		const offer = (label: string) =>
+			`[...document.querySelectorAll('[data-offer] button')].find(el=>el.innerText.trim()===${JSON.stringify(label)})`;
+		const accept = async () => {
+			await b.wait(offer("Yes"));
+			await shot("offer");
+			await b.evaluate(`(${offer("Yes")}).click()`);
+			await b.wait(`!document.querySelector('[data-offer]')`);
 		};
 		await view("Messages");
 		await b.wait(`document.querySelectorAll('[data-point]').length>=5`);
@@ -116,19 +123,20 @@ it(
 				`getComputedStyle(document.querySelector('[data-cursor]')).backgroundColor !== 'rgba(0, 0, 0, 0)'`,
 			),
 		);
-		const initial = `[...document.querySelectorAll('[data-point]')].find(el=>el.innerText.includes('Initial answer.'))`;
-		await preview(initial);
-		await b.click(`${sheet} input[type=checkbox]`);
-		await b.click(`${sheet} input[type=checkbox]:not(:checked)`);
-		await shot("keep");
-		await press("Summarize & jump");
-		await b.wait(`${has("Original answer follows")} && !document.querySelector('${sheet}')`);
-		await b.wait(has("Verbatim research product."));
-		assert.ok(
-			await b.evaluate(
-				`document.body.innerText.indexOf("Original answer follows") < document.body.innerText.indexOf("Verbatim research product.")`,
-			),
+		await b.evaluate(
+			`[...document.querySelectorAll('[data-point]')].find(el=>el.innerText.includes('Verbatim research product.')).click()`,
 		);
+		await b.wait(menu("Preview"));
+		await shot("menu");
+		await b.evaluate(`(${menu("Preview")}).click()`);
+		const window = `[...document.querySelectorAll('[role="dialog"]')].find(el=>!el.querySelector('[data-point]')&&el.innerText.includes('Close'))`;
+		await b.wait(`${window}?.innerText.includes('Verbatim research product.') && getComputedStyle(${window}).opacity==='1'`);
+		await shot("preview");
+		await b.evaluate(`[...(${window}).querySelectorAll('button')].find(el=>el.innerText.trim()==='Close').click()`);
+		await pick("Initial answer.", "Continue from here");
+		await b.wait(`!document.querySelector('${sheet}')`);
+		await accept();
+		await b.wait(has("Branch summary"));
 		assert.equal(await b.evaluate(has("Research question")), false);
 		await b.size(PHONE);
 		// The same /tree command also works with the phone's send button.
@@ -145,8 +153,8 @@ it(
 		// it receives. The replay must reach the next model, not just the screen.
 		await b.type(field, "Continue.");
 		await b.click("[data-composer-send]");
-		await b.wait(has("Continued from the preserved answer."));
-		// A real successful call must still have its result after jumping with a summary.
+		await b.wait(has("Verbatim research product."));
+		// A tool step is one entry; going on from it keeps its result.
 		await b.type(field, "Calculate something.");
 		await b.click("[data-composer-send]");
 		await b.wait(has("Computed answer."));
@@ -154,81 +162,38 @@ it(
 		await view("All entries");
 		const calls = `[...document.querySelectorAll('[data-point]')].filter(el=>el.innerText.includes('Tool call'))`;
 		await b.wait(`${calls}.length===1`);
-		assert.equal(await b.evaluate(has("Tool result")), false);
 		assert.match(await b.evaluate<string>(`${calls}[0].innerText`), /codemode.*4620/s);
-		await preview(`${calls}[0]`);
-		await b.wait(`${has("return 60 * 77;")} && ${has("4620")}`);
-		await shot("tool");
-		await b.click(`${sheet} input[type=checkbox]`);
-		await b.click(`${sheet} input[type=checkbox]:not(:checked)`);
-		await press("Summarize & jump");
-		await b.wait(
-			`!document.querySelector('${sheet}') && document.body.innerText.split('Original answer follows').length===3 && ${has("Computed answer.")}`,
-		);
-		assert.equal(await b.evaluate(has("Interrupted")), false);
+		await pick("Tool call", "Continue from here");
+		await b.wait(`!document.querySelector('${sheet}') && !${has("Computed answer.")}`);
+		// Sending without answering the offer closes it.
+		await b.wait(offer("Yes"));
 		await b.type(field, "Still there?");
 		await b.click("[data-composer-send]");
-		await b.wait(has("Response after the tool jump."));
-		// Compact a research turn straight from its prompt in the default view.
-		await b.type(field, "Read the paper.");
-		await b.click("[data-composer-send]");
-		await b.wait(has("Findings from the paper."));
+		await b.wait(`!document.querySelector('[data-offer]') && ${has("Computed answer.")}`);
+		assert.equal(await b.evaluate(has("Interrupted")), false);
+		// Back to the answer of the other branch, then edit a prompt.
 		await b.click(launcher);
 		await view("Messages");
-		await b.wait(`document.querySelector('[data-point][aria-current]')`);
-		await preview(
-			`[...document.querySelectorAll('[data-point]')].find(el=>el.innerText.includes('Read the paper.'))`,
-		);
-		await b.click(`${sheet} input[type=checkbox]`);
-		await b.click(`${sheet} input[type=checkbox]:not(:checked)`);
-		await shot("prompt");
-		await press("Summarize & jump");
-		await b.wait(
-			`!document.querySelector('${sheet}') && document.body.innerText.split('Original answer follows').length===4 && ${has("Findings from the paper.")}`,
-		);
-		const transcript = await b.evaluate<string>("document.body.innerText");
-		const prompt = transcript.indexOf("Read the paper.");
-		const summary = transcript.lastIndexOf("Branch summary · Original answer follows");
-		const answer = transcript.indexOf("Findings from the paper.");
-		assert.ok(prompt >= 0 && prompt < summary && summary < answer);
-		assert.doesNotMatch(transcript.slice(prompt, answer), /Ran a script|Raw paper contents|Interrupted/);
-		assert.equal(await b.evaluate(`document.querySelector('${field}').innerText.trim()`), "");
+		await pick("Computed answer.", "Continue from here");
+		await b.wait(`${has("Computed answer.")} && !document.querySelector('${sheet}')`);
 		await b.click(launcher);
 		await view("Messages");
-		await b.wait(`document.querySelector('[data-point][aria-current]')`);
-		await preview(
-			`[...document.querySelectorAll('[data-point]')].find(el=>el.innerText.includes('Verbatim research product.')&&!el.hasAttribute('aria-current'))`,
-		);
-		await press("Jump here");
-		await b.wait(`${has("Research question")} && !document.querySelector('${sheet}')`);
-		await b.click(launcher);
-		await view("Messages");
-		await b.wait(`document.querySelector('[data-point][aria-current]')`);
-		await preview(
-			`[...document.querySelectorAll('[data-point]')].find(el=>el.innerText.includes('Research question'))`,
-		);
-		await press("Edit prompt");
-		await b.wait(`document.querySelector('${field}')?.innerText.trim()==='Research question'`);
-		// A session of its own, with the chat up to an answer.
+		await pick("Calculate something.", "Continue from here");
+		await b.wait(`document.querySelector('${field}')?.innerText.trim()==='Calculate something.'`);
+		// A session of its own, from a prompt: the prompt unsent, the offer to summarize.
 		await b.size(DESKTOP);
 		await b.click(launcher);
 		await view("Messages");
 		await b.wait(`document.querySelector('[data-point][aria-current]')`);
 		await b.settled(sheet);
 		await shot("branches");
-		await b.evaluate(
-			`[...document.querySelectorAll('[data-point]')].find(el=>el.innerText.includes('Computed answer.')).click()`,
-		);
-		const make = `[...document.querySelectorAll('[role="menuitem"]')].find(el=>el.innerText.includes('Open as a new session'))`;
-		await b.wait(make);
-		await shot("menu");
-		await b.evaluate(`(${make}).click()`);
+		await pick("Research question", "Open as a new session");
 		await press("Open session");
 		await b.wait(
-			`!location.pathname.endsWith('${workspace}') && !document.querySelector('${sheet}') && ${has("Computed answer.")}`,
+			`!location.pathname.endsWith('${workspace}') && !document.querySelector('${sheet}') && document.querySelector('${field}')?.innerText.trim()==='Research question'`,
 		);
-		await b.wait(`${has("Original answer follows")} && ${has("Calculate something.")}`);
-		assert.equal(await b.evaluate(has("Read the paper.")), false);
+		await accept();
+		await b.wait(`${has("Branch summary")} && ${has("Original prompt")}`);
 		await shot("session");
 	},
 );

@@ -31,28 +31,6 @@ export function answer(entry: EntryRecord): AssistantMessage | undefined {
 	return m.content.some((p) => p.type === "text" && p.text.trim()) ? m : undefined;
 }
 
-// Construct the replay from an allowlist, not a spread of the provider response. No
-// request was made for this answer on the new branch, so don't recount the old spend.
-export function replay(m: AssistantMessage, timestamp: number): AssistantMessage {
-	return {
-		role: "assistant",
-		api: m.api,
-		provider: m.provider,
-		model: m.model,
-		timestamp,
-		stopReason: "stop",
-		content: m.content.flatMap((p) => (p.type === "text" ? [{ type: "text" as const, text: p.text }] : [])),
-		usage: {
-			input: 0,
-			output: 0,
-			cacheRead: 0,
-			cacheWrite: 0,
-			totalTokens: 0,
-			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-		},
-	};
-}
-
 function inputText(entry: EntryRecord, content: Extract<Message, { role: "user" }>["content"]) {
 	return words(typeof content !== "string" && inputAuthor(entry) ? saidParts(content, entry) : content);
 }

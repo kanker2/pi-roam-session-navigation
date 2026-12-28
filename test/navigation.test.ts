@@ -13,7 +13,7 @@ import {
 	type Models,
 } from "@earendil-works/pi-roam/v1/worker";
 import { BranchSummary } from "../contract.ts";
-import { branches, label, navigate, page, preview } from "../navigation.ts";
+import { branches, copy, fill, label, navigate, note, page, preview, summarizeBranch } from "../navigation.ts";
 import { SummaryTask } from "../summary.ts";
 
 const now = 1234;
@@ -73,76 +73,67 @@ const result = (c: Conversation, id: string, text: string, isError = false) =>
 		],
 	});
 
-it("jumps after the real result even across a page break, before adding a summary and verbatim answer", async (t) => {
-	let summarized = "";
-	const { root, h, source } = await setup(t, async (_m, context) => {
-		summarized = JSON.stringify(context);
-		return message("Work after reading.");
-	});
+it("shows a finished call as one step, across a page break, and jumps to its result", async (t) => {
+	const { root, h, source } = await setup(t, async () => message("Unused"));
 	for (let i = 0; i < 94; i++) await assistant(root, "prior");
 	await user(root, "Research");
 	const invocation = await call(root, "paper");
 	const output = await result(root, "paper", "Actual evidence");
-	await assistant(root, "Later activity");
 	const tip = await assistant(root, "Final citations here.");
 	const first = await page(h, root.id, 0, tip.id, ctx);
 	assert.equal(first.at(-1)?.id, invocation.id);
 	const [step] = await page(h, root.id, invocation.id, tip.id, ctx);
 	assert.equal(step?.id, output.id);
-	assert.equal(step?.role, "tool");
-	assert.equal(step?.failed, false);
 	assert.deepEqual(step?.includes, [invocation.id]);
-	assert.match(step!.text, /read paper.md.*Actual evidence/);
 	const detail = await preview(h, output.id, ctx);
 	assert.match(detail, /Checking files.*paper.md.*Actual evidence/s);
 	assert.doesNotMatch(detail, /PRIVATE/);
-	const jump = await navigate(
-		h,
-		{ source, tip: tip.id, target: invocation.id, summary: { focus: "", keep: tip.id } },
-		active,
-		ctx,
-	);
-	assert.match(summarized, /Later activity/);
-	assert.doesNotMatch(summarized, /Actual evidence|paper\.md|Final citations/);
+	const jump = await navigate(h, { source, tip: tip.id, target: invocation.id }, active, ctx);
 	const branch = (await h.conversation(conversationId(jump.conversation), ctx))!;
-	const committed = await branch.context(ctx);
-	assert.deepEqual(
-		committed.entries.slice(-4).map((e) => e.kind),
-		["pi.assistant", "pi.tool-result", BranchSummary.kind, "pi.assistant"],
-	);
-	assert.deepEqual(committed.messages.at(-3), output.model?.[0]);
-	assert.deepEqual(committed.messages.at(-1)?.content, tip.model?.[0]?.content);
+	assert.equal((await branch.context(ctx)).entries.at(-1)?.id, output.id);
 	assert.deepEqual((await root.context(ctx)).entries.at(-1), tip);
 });
 
-it("can return from an older mid-call fork to the original result without rewriting either history", async (t) => {
-	const { root, h } = await setup(t, async () => message("New summary"));
-	await user(root, "Research");
-	const invocation = await call(root, "paper");
-	const output = await result(root, "paper", "Actual evidence");
-	const original = await assistant(root, "Findings");
-	// Reproduce a 0.1.0 jump with a summary but no result on this path.
-	const legacy = await root.fork(invocation.id, { ownership: { kind: "ownerless" } }, ctx);
-	await append(legacy, {
-		kind: BranchSummary.kind,
-		data: { from: original.id },
-		model: [{ role: "user", content: "<branch_summary>Old summary</branch_summary>", timestamp: now }],
+it("summarizes only what the branch did after the shared entry, and notes it in another chat", async (t) => {
+	let request = "";
+	const { root, h, source } = await setup(t, async (_m, context) => {
+		request = String(context.messages[0]?.content);
+		return message("Compared the sources.");
 	});
-	const kept = await assistant(legacy, "Findings");
-	const before = await legacy.context(ctx);
-	assert.match(JSON.stringify(before.messages), /missing_result/);
-	const jumped = await navigate(
-		h,
-		{ source: conversationKey(legacy.id), tip: kept.id, target: output.id, summary: { focus: "", keep: kept.id } },
-		active,
-		ctx,
-	);
-	const restored = (await h.conversation(conversationId(jumped.conversation), ctx))!;
-	const after = await restored.context(ctx);
-	assert.deepEqual(after.messages.at(-3), output.model?.[0]);
-	assert.doesNotMatch(JSON.stringify(after.messages), /missing_result|Old summary/);
-	assert.deepEqual((await legacy.context(ctx)).entries, before.entries);
-	assert.deepEqual((await root.context(ctx)).entries.at(-1), original);
+	await user(root, "shared prompt");
+	const base = await assistant(root, "common answer");
+	await user(root, "research question");
+	const tip = await assistant(root, "Findings.");
+	const jump = await navigate(h, { source, tip: tip.id, target: base.id }, active, ctx);
+	const text = await summarizeBranch(h, { conversation: source, after: base.id, through: tip.id }, ctx);
+	assert.equal(text, "Compared the sources.");
+	assert.match(request, /research question.*Findings/s);
+	assert.doesNotMatch(request, /shared prompt|common answer/);
+	await note(h, conversationId(jump.conversation), tip.id, text, ctx);
+	const branch = (await h.conversation(conversationId(jump.conversation), ctx))!;
+	const { entries, messages } = await branch.context(ctx);
+	assert.equal(entries.at(-1)?.kind, BranchSummary.kind);
+	assert.match(String(messages.at(-1)?.content), /<branch_summary>\nCompared the sources/);
+	assert.deepEqual((await root.context(ctx)).entries.at(-1), tip);
+});
+
+it("copies a chat up to an entry, leaving a prompt out as a draft, into another chat", async (t) => {
+	const { root, h } = await setup(t, async () => message("Unused"));
+	await user(root, "first");
+	const a = await assistant(root, "answer");
+	const second = await user(root, "second");
+	await assistant(root, "later");
+	const upToAnswer = await copy(h, a.id, ctx);
+	assert.equal(upToAnswer.draft, undefined);
+	assert.equal(upToAnswer.entries.at(-1)?.id, a.id);
+	const beforePrompt = await copy(h, second.id, ctx);
+	assert.equal(beforePrompt.draft?.text, "second");
+	assert.deepEqual(beforePrompt.entries, upToAnswer.entries);
+	const other = await setup(t, async () => message("Unused"));
+	const filled = await fill(other.h, beforePrompt.entries, undefined, ctx);
+	assert.equal(filled.conversation, other.source);
+	assert.deepEqual((await other.root.context(ctx)).messages, (await root.context(ctx)).messages.slice(0, 2));
+	await assert.rejects(fill(other.h, [], undefined, ctx), /changed/);
 });
 
 it("keeps parallel calls together by ID in spite of interleaving, out-of-order results, and a real error", async (t) => {
@@ -184,113 +175,7 @@ it("refuses incomplete steps instead of taking a result from another turn or sib
 	assert.equal((await branches(h, ctx)).length, 2);
 });
 
-it("takes only the abandoned suffix across sibling forks; inserts an exact text-only assistant turn after the summary", async (t) => {
-	let request = "";
-	const { root, h } = await setup(t, async (_m, context) => {
-		request = JSON.stringify(context);
-		return message("Checked the sources.");
-	});
-	await user(root, "shared prompt");
-	const base = await assistant(root, "common answer");
-	await user(root, "unrelated sibling");
-	const target = await assistant(root, "sibling tip");
-	const side = await root.fork(base.id, { ownership: { kind: "ownerless" } }, ctx);
-	await user(side, "research question");
-	const calls = message("Checking");
-	calls.stopReason = "toolUse";
-	calls.content.push({ type: "toolCall", id: "1", name: "read", arguments: { path: "paper.md" } });
-	await append(side, { kind: "pi.assistant", model: [calls] });
-	await append(side, {
-		kind: "pi.tool-result",
-		model: [
-			{
-				role: "toolResult",
-				toolCallId: "1",
-				toolName: "read",
-				isError: false,
-				content: [{ type: "text", text: "Research evidence" }],
-				timestamp: now,
-			},
-		],
-	});
-	const final = message("  ## Answer\n\n```ts\nlet a = 1;\n```\n");
-	final.content.unshift({ type: "thinking", thinking: "PRIVATE" });
-	final.content.push({ type: "text", text: "[source](https://example.org)\n\n", textSignature: "opaque" });
-	final.responseId = "do-not-replay";
-	const last = await append(side, { kind: "pi.assistant", model: [final] });
-	const result = await navigate(
-		h,
-		{
-			source: conversationKey(side.id),
-			tip: last.id,
-			target: target.id,
-			summary: { focus: "Highlight sources", keep: last.id },
-		},
-		active,
-		ctx,
-	);
-	assert.match(request, /research question/);
-	assert.match(request, /Research evidence/);
-	assert.match(request, /Highlight sources/);
-	assert.doesNotMatch(request, /PRIVATE|shared prompt|common answer|sibling|## Answer/);
-	const dest = await h.conversation(conversationId(result.conversation), ctx);
-	const context = await dest!.context(ctx);
-	assert.deepEqual(
-		context.entries.map((e) => e.kind),
-		["pi.user", "pi.assistant", "pi.user", "pi.assistant", BranchSummary.kind, "pi.assistant"],
-	);
-	assert.deepEqual(
-		context.messages.slice(-2).map((m) => m.role),
-		["user", "assistant"],
-	);
-	assert.match(String(context.messages.at(-2)?.content), /Checked the sources/);
-	const kept = context.messages.at(-1)!;
-	assert.deepEqual(kept.content, [
-		{ type: "text", text: "  ## Answer\n\n```ts\nlet a = 1;\n```\n" },
-		{ type: "text", text: "[source](https://example.org)\n\n" },
-	]);
-	assert.doesNotMatch(JSON.stringify(kept), /opaque|do-not-replay|PRIVATE|toolCall/);
-	assert.deepEqual((await side.context(ctx)).entries.at(-1), last);
-	assert.deepEqual((await root.context(ctx)).entries.at(-1), target);
-});
-
-it("keeps the original prompt before the summary and leaves even the first tool result off the new path", async (t) => {
-	let request = "";
-	const { h, root, source } = await setup(t, async (_m, context) => {
-		request = String(context.messages[0]?.content);
-		return message("Compared the sources.");
-	});
-	const question = await user(root, "Research question");
-	await call(root, "first-paper");
-	await result(root, "first-paper", `Raw evidence ${".".repeat(8000)}`);
-	const final = await assistant(root, "  ## Findings\n\nOriginal text.\n");
-	const before = await root.context(ctx);
-	for (const keep of [false, true]) {
-		const jump = await navigate(
-			h,
-			{ source, tip: final.id, target: question.id, summary: { focus: "", ...(keep ? { keep: final.id } : {}) } },
-			active,
-			ctx,
-		);
-		assert.equal(jump.draft, undefined);
-		assert.doesNotMatch(request, /Research question|PRIVATE/);
-		assert.match(request, /first-paper\.md.*Raw evidence/s);
-		assert.equal(request.includes("Original text."), !keep);
-		const branch = (await h.conversation(conversationId(jump.conversation), ctx))!;
-		const { entries, messages } = await branch.context(ctx);
-		assert.deepEqual(entries[0], question);
-		assert.deepEqual(
-			entries.slice(1).map((e) => e.kind),
-			[BranchSummary.kind, ...(keep ? ["pi.assistant"] : [])],
-		);
-		assert.deepEqual(messages[0], question.model?.[0]);
-		assert.match(String(messages[1]?.content), /Compared the sources/);
-		if (keep) assert.deepEqual(messages[2]?.content, final.model?.[0]?.content);
-	}
-	assert.deepEqual((await root.context(ctx)).entries, before.entries);
-});
-
-it("supports a plain rewind, prompt editing (including root), labels, tip resume, and summary alone", async (t) => {
+it("supports a plain rewind, prompt editing (including root), labels and tip resume", async (t) => {
 	const { h, root, source } = await setup(t, async () => message("Brief summary"));
 	const first = await user(root, "begin");
 	const a = await assistant(root, "first answer");
@@ -312,12 +197,6 @@ it("supports a plain rewind, prompt editing (including root), labels, tip resume
 		const resumed = await navigate(h, { source: result.conversation, tip, target: b.id }, active, ctx);
 		assert.equal(resumed.conversation, source);
 	}
-	const result = await navigate(h, { source, tip: b.id, target: a.id, summary: { focus: "" } }, active, ctx);
-	const dest = await h.conversation(conversationId(result.conversation), ctx);
-	assert.deepEqual(
-		(await dest!.context(ctx)).entries.map((e) => e.kind),
-		["pi.user", "pi.assistant", BranchSummary.kind],
-	);
 });
 
 it("edits the current prompt by branching before it, even for the first prompt", async (t) => {
@@ -326,7 +205,6 @@ it("edits the current prompt by branching before it, even for the first prompt",
 		const before = await root.context(ctx);
 		const current = await user(root, text);
 		const ask = { source, tip: current.id, target: current.id };
-		await assert.rejects(navigate(h, { ...ask, summary: { focus: "" } }, active, ctx), /changed/);
 		const jump = await navigate(h, ask, active, ctx);
 		assert.deepEqual(jump.draft, { text, mentions: [] });
 		const branch = (await h.conversation(conversationId(jump.conversation), ctx))!;
@@ -339,7 +217,7 @@ it("edits the current prompt by branching before it, even for the first prompt",
 	assert.equal((await branches(h, ctx)).length, 3);
 });
 
-it("does not fork when stale, when summary generation fails, or when asked to carry an earlier answer", async (t) => {
+it("does not fork when stale, and reports a summary that fails", async (t) => {
 	const { h, root, source } = await setup(t, async () => ({
 		...message("bad"),
 		stopReason: "error",
@@ -349,14 +227,13 @@ it("does not fork when stale, when summary generation fails, or when asked to ca
 	const b = await assistant(root, "new");
 	await assert.rejects(navigate(h, { source, tip: a.id, target: 0 }, active, ctx));
 	await assert.rejects(
-		navigate(h, { source, tip: b.id, target: 0, summary: { focus: "" } }, active, ctx),
+		summarizeBranch(h, { conversation: source, after: a.id, through: b.id }, ctx),
 		/summary failed/i,
 	);
-	await assert.rejects(navigate(h, { source, tip: b.id, target: 0, summary: { focus: "", keep: a.id } }, active, ctx));
 	assert.equal((await branches(h, ctx)).length, 1);
 });
 
-it("bounds a multi-page summary but never truncates the preserved answer", async (t) => {
+it("bounds a multi-page summary", async (t) => {
 	let request = "";
 	const { root, h, source } = await setup(t, async (_m, c) => {
 		request = String(c.messages[0]?.content);
@@ -383,43 +260,13 @@ it("bounds a multi-page summary but never truncates the preserved answer", async
 	const earlier = await page(h, root.id, 0, final.id, ctx);
 	assert.equal(earlier.length, 96);
 	assert.equal((await page(h, root.id, earlier.at(-1)!.id, final.id, ctx)).at(-1)?.id, final.id);
-	const result = await navigate(
-		h,
-		{ source, tip: final.id, target: 0, summary: { focus: "", keep: final.id } },
-		active,
-		ctx,
-	);
+	await summarizeBranch(h, { conversation: source, after: 0, through: final.id }, ctx);
 	assert.match(request, /Research question/);
 	assert.match(request, /omitted to fit/);
-	assert.match(request, /Paper 99/);
-	assert.doesNotMatch(request, /Table 1/);
 	assert.ok(request.length < 121000);
-	const dest = await h.conversation(conversationId(result.conversation), ctx);
-	const committed = await dest!.context(ctx);
-	assert.deepEqual(
-		committed.entries.map((e) => e.kind),
-		[BranchSummary.kind, "pi.assistant"],
-	);
-	assert.deepEqual(committed.messages.at(-1)?.content, [{ type: "text", text: body }]);
 });
 
-it("rejects a jump if another message arrives during the summary", { timeout: 5000 }, async (t) => {
-	const running = Promise.withResolvers<void>();
-	const response = Promise.withResolvers<AssistantMessage>();
-	const { h, root, source } = await setup(t, async () => {
-		running.resolve();
-		return response.promise;
-	});
-	const tip = (await assistant(root, "Previous answer")).id;
-	const jump = navigate(h, { source, tip, target: 0, summary: { focus: "", keep: tip } }, active, ctx);
-	await running.promise;
-	await user(root, "New message");
-	response.resolve(message("Old summary"));
-	await assert.rejects(jump, /changed/);
-	assert.equal((await branches(h, ctx)).length, 1);
-});
-
-it("cancels the model request without creating a branch", { timeout: 5000 }, async (t) => {
+it("cancels the model request", { timeout: 5000 }, async (t) => {
 	const controller = new AbortController();
 	const running = Promise.withResolvers<void>();
 	const stopped = Promise.withResolvers<void>();
@@ -431,15 +278,13 @@ it("cancels the model request without creating a branch", { timeout: 5000 }, asy
 		return { ...message(""), stopReason: "aborted" };
 	});
 	const tip = (await assistant(root, "Previous answer")).id;
-	const jump = navigate(
+	const summary = summarizeBranch(
 		h,
-		{ source, tip, target: 0, summary: { focus: "", keep: tip } },
-		active,
+		{ conversation: source, after: 0, through: tip },
 		withAbortSignal(controller.signal, ctx),
 	);
 	await running.promise;
 	controller.abort();
-	await assert.rejects(jump);
+	await assert.rejects(summary);
 	await stopped.promise;
-	assert.equal((await branches(h, ctx)).length, 1);
 });

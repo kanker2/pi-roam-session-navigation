@@ -3,7 +3,6 @@ import {
 	bool,
 	int,
 	method,
-	nul,
 	obj,
 	oneOf,
 	opt,
@@ -20,7 +19,6 @@ import { sessionTreePlugin as plugin } from "./plugin.ts";
 const Point = int({ min: 0 });
 const Entry = int({ min: 1 });
 export const LABEL_MAX = 80;
-export const FOCUS_MAX = 4000;
 const Label = str({ max: LABEL_MAX });
 export const BranchSummary = plugin.entry<{ from: number; kept?: number }>("summary");
 // Tells a chat copied into a new session that its files are now in another folder.
@@ -43,17 +41,12 @@ const Row = obj({
 	failed: opt(bool()),
 });
 export type Row = Static<typeof Row>;
-const Jump = obj({
-	source: ConversationKey,
-	tip: Point,
-	target: Point,
-	summary: opt(obj({ focus: str({ max: FOCUS_MAX }), keep: opt(Entry) })),
-});
+const Jump = obj({ source: ConversationKey, tip: Point, target: Point });
 export type Jump = Static<typeof Jump>;
 const Draft = obj({ text: str(), mentions: arr(PlacedMention) });
 export type Draft = Static<typeof Draft>;
 export const Tree = plugin.remote("tree", {
-	version: 5,
+	version: 6,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
@@ -63,16 +56,20 @@ export const Tree = plugin.remote("tree", {
 		preview: method(obj({ id: Entry }), str()),
 		label: method(obj({ id: Entry, label: Label })),
 		jump: method(Jump, obj({ conversation: ConversationKey, draft: opt(Draft) })),
-		/** The entries up to `id`, for `fill` in another session. */
-		copy: method(obj({ id: Entry }), obj({ entries: arr(unknown()) })),
+		/** The entries up to `id`, for `fill` in another session; a prompt is left out and comes as a draft. */
+		copy: method(obj({ id: Entry }), obj({ entries: arr(unknown()), draft: opt(Draft) })),
 		/** Starts this session's chat with the entries of another; refused once it holds a prompt. */
-		fill: method(obj({ entries: arr(unknown()), worktree: opt(str()) }), nul()),
+		fill: method(obj({ entries: arr(unknown()), worktree: opt(str()) }), obj({ conversation: ConversationKey })),
+		/** What a model says was done after entry `after`, up to `through`. */
+		summarize: method(obj({ conversation: ConversationKey, after: Point, through: Entry }), str()),
+		/** Writes such a summary into a chat. */
+		note: method(obj({ conversation: ConversationKey, from: Entry, text: str({ min: 1 }) })),
 		inRepository: method(obj({ conversation: ConversationKey }), bool()),
 		/** Adds a git worktree of the branch's repository at its last commit, on a new git branch. */
 		addWorktree: method(obj({ conversation: ConversationKey, name: str({ min: 1, max: 200 }) }), Location),
 	},
 	ticks: {
 		read: { gives: ["branches", "page", "preview", "copy", "inRepository"] },
-		configure: { gives: ["label", "jump", "fill", "addWorktree"] },
+		configure: { gives: ["label", "jump", "fill", "summarize", "note", "addWorktree"] },
 	},
 });
