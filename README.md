@@ -8,7 +8,7 @@ This is a fork of [Alexander01998/pi-roam-tree](https://github.com/Alexander0199
 
 ## Installation
 
-In Pi Roam 1.10, open **Plugins → Add plugin** and enter `git:github.com/kanker2/pi-roam-session-navigation`, or run:
+In Pi Roam 1.10 or later, open **Plugins → Add plugin** and enter `git:github.com/kanker2/pi-roam-session-navigation`, or run:
 
 ```sh
 pi-roam plugin install git:github.com/kanker2/pi-roam-session-navigation
@@ -20,13 +20,13 @@ Git on the machine running Pi Roam must have read access to this repository. If 
 
 In the main conversation, send `/tree` by itself, press the branch button in the composer, or choose **Open session tree…** in the command palette. The command opens a sheet instead of sending a prompt to the model.
 
-- Each row starts with its time. The panel opens on **your prompts** of the current path. The blue path leads to **Current**. A dot inside a ring marks a branch tip. Select a row to preview it. Save a label to find that point later, from the preview or with the pin at the end of the row; clear the label to remove it.
+- Each row starts with its time. The panel opens on the **messages** of the current path. The blue path leads to **Current**. A dot inside a ring marks a branch tip. Select a row to preview it. Save a label to find that point later, from the preview or with the pin at the end of the row; clear the label to remove it.
 - The switch at the bottom right changes between the **chat outline** (only the current path) and the **full tree**. In the full tree, rows follow time order and each branch has its own column. The current branch is always the leftmost one. **Show current** moves to the tip, or its closest entry shown, without changing the view.
 - The icons at the bottom left select **User messages** (person), **Messages** (person and assistant, the default) or **All entries** (with tools). The **Labeled** and **Tips** switches show only those entries, in place of the selected view. **Tips** is there in the full tree only.
 - Colours show who speaks: you, the **assistant**, **other users** and **tool calls**. A legend names them, and the **Current branch**, in every view except your prompts only.
 - Pick an **assistant answer** to continue after it. A plain jump to an existing tip resumes it. Picking an earlier point forks the conversation, leaving its old continuation available.
 - Select **All entries** to see tool calls. Each step shows the arguments and results together. Jumping there includes the saved results without rerunning anything. Parallel calls from one assistant message share a single jump point after the last result. An **Error** is a recorded result; **Incomplete** means the step isn’t safe to jump to.
-- Pick a **prompt** to choose where to branch. **Edit prompt** branches just before it and opens its text and mentions in the composer without sending them. With a summary, the branch starts just after the original prompt instead. Select **Session start** for an empty history.
+- Pick a **prompt**, including the one marked **Current**, and choose **Edit prompt** to branch just before it and open its text and mentions in the composer without sending them. With a summary, the branch starts just after the original prompt instead. Select **Session start** for an empty history.
 - Search entry snippets, labels, or `#` followed by an entry number. The number of entries shown is next to the search field. Use the chevrons to fold the side branches of a fork. Refresh to see changes made while the sheet was open.
 - Use ↑/↓ and Page Up/Down to move, Enter to preview, Ctrl+O to cycle views, and ←/→ on a focused fork to collapse/expand it.
 
@@ -71,3 +71,7 @@ The browser test runs a separate Pi Roam server with a scripted model. Set `PI_T
 >
 > Screenshot:  
 > <img width="635" height="737" alt="image" src="https://github.com/user-attachments/assets/37cefc50-4cd5-4b5f-a821-f46179bcf7fc" />
+
+## License
+
+MIT, see [LICENSE](LICENSE). The original plugin is by [Alexander01998](https://github.com/Alexander01998/pi-roam-tree).

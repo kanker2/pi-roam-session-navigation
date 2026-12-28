@@ -62,7 +62,7 @@ async function render(t: TestContext, editable: boolean, data = rows) {
 	page.render(<TreeDialog session={session} source={source} onJump={() => {}} />);
 	await page.screen.findByText("Research");
 	// Messages, of users and Pi, show at first.
-	assert.ok(page.screen.getByText("The finding"));
+	assert.ok(page.screen.getByText(data.find((r) => r.id === 8)!.text));
 	// The chat outline opens first and leaves other branches out.
 	assert.equal(page.screen.queryByText("Other branch"), null);
 	await page.user.click(page.screen.getByRole("switch", { name: "Full tree" }));
@@ -155,6 +155,27 @@ it("labels an entry from its row", async (t) => {
 	await user.type(screen.getByRole("textbox", { name: "Label this point" }), "Start here{Enter}");
 	assert.ok(await screen.findByText("Start here"));
 	assert.ok(!screen.queryByRole("textbox", { name: "Label this point" }), "input still open");
+});
+
+it("offers Edit prompt directly on the current prompt, with nothing to summarize", async (t) => {
+	const { user, screen, asked } = await render(
+		t,
+		true,
+		rows.map((r) => (r.id === 8 ? { ...r, role: "user", text: "Follow-up" } : r)),
+	);
+	await user.click(screen.getByText("Current"));
+	assert.ok(screen.getByText(/composer for editing/));
+	assert.equal(screen.queryByRole("checkbox"), null);
+	await user.click(screen.getByRole("button", { name: "Edit prompt" }));
+	assert.deepEqual(asked, [{ source, tip: 8, target: 8 }]);
+});
+
+it("does not offer a jump to the current answer", async (t) => {
+	const { user, screen } = await render(t, true);
+	await user.click(screen.getByText("Current"));
+	assert.ok(screen.getByText(/already at this point/));
+	assert.equal(screen.queryByText("Jump here"), null);
+	assert.equal(screen.queryByText("Edit prompt"), null);
 });
 
 it("does not offer a jump on an unpaired call", async (t) => {
