@@ -601,7 +601,7 @@ function EntryMenu({
 				<Menu.Positioner align="end" sideOffset={2}>
 					<Menu.Popup>
 						{edit && !incomplete(point) && (prompt || point.id !== model.tip)
-							? item(t("continueHere"), prompt ? <RestartAltIcon /> : <CallSplitIcon />, () => go(point))
+							? item(t("continueHere"), <RestartAltIcon />, () => go(point))
 							: null}
 						{edit && end && end !== point && end.id !== model.tip && !incomplete(end)
 							? item(t("afterAnswer"), <CallSplitIcon />, () => go(end))

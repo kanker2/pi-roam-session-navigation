@@ -6,7 +6,6 @@ import { IconButton } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
-	CallSplitIcon,
 	OpenInNewIcon,
 	RestartAltIcon,
 	slotOf,
@@ -121,13 +120,7 @@ function Buttons({ session, conversation, read, edit }: Place & { read: Reader; 
 			{found.map(({ key, box, prompt, last }) =>
 				createPortal(
 					<>
-						{!prompt && last
-							? null
-							: button(
-									t("continueHere"),
-									prompt ? <RestartAltIcon /> : <CallSplitIcon />,
-									() => void act(key, false),
-								)}
+						{!prompt && last ? null : button(t("continueHere"), <RestartAltIcon />, () => void act(key, false))}
 						{button(t("openSession"), <OpenInNewIcon />, () => void act(key, true), !fork.ready)}
 					</>,
 					box,
