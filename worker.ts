@@ -2,7 +2,7 @@ import { type Context, defineFacet, invalid, until, withTicks } from "@earendil-
 import { conversationId, conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { admitBySessionAccess, type EntryRecord, type ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
 import { HarnessPlugins, SessionHarness } from "@earendil-works/pi-roam/v1/worker/harness";
-import { Tree, TreeLabels } from "./contract.ts";
+import { Tree, TreeForks, TreeLabels } from "./contract.ts";
 import { copyFolder } from "./files.ts";
 import { messages } from "./messages.ts";
 import {
@@ -13,6 +13,7 @@ import {
 	label,
 	navigate,
 	note,
+	observeForks,
 	observeLabels,
 	page,
 	preview,
@@ -23,6 +24,17 @@ import { sessionTreePlugin as plugin } from "./plugin.ts";
 import { SummaryTask } from "./summary.ts";
 
 export default defineFacet((host, self) => {
+	host.serve(
+		TreeForks,
+		(_params, _principal, _admitted, object) => {
+			const state = object.follow(object.registry(SessionHarness), (h, observer, ctx) =>
+				observeForks(h.durable, observer, ctx),
+			);
+			const list = object.derive([state], ([{ forks }]) => forks);
+			return { forks: () => list };
+		},
+		{ admit: admitBySessionAccess(TreeForks) },
+	);
 	host.serve(
 		TreeLabels,
 		(_params, _principal, _admitted, object) => {

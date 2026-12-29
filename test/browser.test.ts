@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as ctx, sessionOf, withTicks } from "@earendil-works/pi-roam/v1";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -18,6 +18,7 @@ import {
 	TEST_MODEL_PROVIDER,
 	testModelProvider,
 } from "@earendil-works/pi-roam/v1/testing";
+import { TreeForks } from "../contract.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 it(
@@ -196,6 +197,12 @@ it(
 		await b.wait(`document.querySelector('[data-point][aria-current]')`);
 		await b.settled(sheet);
 		await shot("branches");
+		// What other plugins read: the branches made above, from a real session's worker.
+		const forks = await server.host.root(async (c) => {
+			const { forks } = withTicks(await c.get(TreeForks, { session: sessionOf(workspace) }), "read")!;
+			return (await forks.watch(c)).value;
+		}, ctx);
+		assert.ok(forks.length, "forks");
 		await pick("Research question", "Open as a new session");
 		await b.wait(
 			`!location.pathname.endsWith('${workspace}') && !document.querySelector('${sheet}') && document.querySelector('${field}')?.innerText.trim()==='Research question'`,
