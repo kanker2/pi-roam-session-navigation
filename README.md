@@ -84,7 +84,7 @@ The files go to a new scratch folder of the new session, on the same machine (in
 
 ## Development
 
-Other plugins can extend the tree without a change here: `EntryActions` (`./contract.web`) adds actions to the menu of an entry, and `Tree.branch` (`./contract`) adds a branch of questions and replies without moving the main conversation. `EntryMarks` (`./contract.web`) puts marks on entries (icon, short text, optional action): the tree shows each on its entry and on the tips that follow it.
+Other plugins can extend the tree without a change here: `EntryActions` (`./contract.web`) adds actions to the menu of an entry, and `Tree.branch` (`./contract`) adds a branch of questions and replies without moving the main conversation. `EntryMarks` (`./contract.web`) puts marks on entries (icon, short text, optional action): the tree shows each on its entry and on the tips that follow it (only on the tips with `tipsOnly`).
 
 This is a local Pi Roam plugin (`session.tree`), targeting the Roam 1.10 plugin API. Use Node 26.15.1 or later and the matching Pi Roam development package. No external runtime service is required. After editing, use **Plugins → Apply** to reload it.
 

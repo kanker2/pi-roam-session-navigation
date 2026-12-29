@@ -200,7 +200,7 @@ type BrowserProps = Ready & {
 	markSets: MarkSets;
 };
 
-type Placed = EntryMark & { kind: string; icon: ComponentType };
+type Placed = EntryMark & { kind: string; icon: ComponentType; tipsOnly?: boolean | undefined };
 
 function Browser(props: BrowserProps) {
 	const { reload, markSets } = props;
@@ -212,9 +212,13 @@ function Browser(props: BrowserProps) {
 			for (const mark of set.marks) {
 				const id = pointOf(props.model, mark.entry)?.id;
 				if (id === undefined) continue;
-				marks.set(id, [...(marks.get(id) ?? []), { ...mark, kind, icon: set.icon }]);
-				marked.set(kind, (marked.get(kind) ?? new Set()).add(id));
+				marks.set(id, [...(marks.get(id) ?? []), { ...mark, kind, icon: set.icon, tipsOnly: set.tipsOnly }]);
+				if (!set.tipsOnly) marked.set(kind, (marked.get(kind) ?? new Set()).add(id));
 			}
+		// A tips-only kind's switch shows the tips that carry it, not the entries it was put on.
+		const placed = placeMarks(props.model, marks, new Set(), (id) => !props.model.hidden.has(id));
+		for (const [id, own] of placed)
+			for (const { kind, tipsOnly } of own) if (tipsOnly) marked.set(kind, (marked.get(kind) ?? new Set()).add(id));
 		return [{ ...props.model, marked }, marks] as const;
 	}, [props.model, markSets]);
 	const { t } = useMessages(messages);

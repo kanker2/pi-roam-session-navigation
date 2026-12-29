@@ -22,7 +22,13 @@ export type EntryAction = { id: string; source: ComponentType<EntrySourceProps> 
 /** One mark on an entry (an id as in `EntrySourceProps`, or any id of a tool step). `open` runs after the tree has closed. */
 export type EntryMark = { entry: number; text: string; open?: () => void };
 /** One kind of mark: `title` names its switch in the tree, shown as it is. */
-export type EntryMarkSet = { title: string; icon: ComponentType; marks: readonly EntryMark[] };
+export type EntryMarkSet = {
+	title: string;
+	icon: ComponentType;
+	marks: readonly EntryMark[];
+	/** Show the marks on the tips only, not on an entry that others follow. */
+	tipsOnly?: boolean;
+};
 export type EntryMarkSourceProps = {
 	session: SessionId;
 	/** The conversation the tree was opened on. */

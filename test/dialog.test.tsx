@@ -268,3 +268,27 @@ it("shows another plugin's marks on their entry and on the tips that follow it",
 	await user.click(shared()[0]!);
 	assert.equal(opened, 1);
 });
+
+it("shows tips-only marks on the tips, not on an entry that others follow", async (t) => {
+	function Chats({ report }: EntryMarkSourceProps) {
+		useEffect(() => {
+			report({
+				title: "Chats",
+				icon: () => null,
+				tipsOnly: true,
+				marks: [
+					{ entry: 3, text: "asked earlier" },
+					{ entry: 9, text: "asked at a tip" },
+				],
+			});
+			return () => report(undefined);
+		}, [report]);
+		return null;
+	}
+	const { user, screen } = await render(t, false, rows, [], [{ id: "test.chats", source: Chats }]);
+	await screen.findAllByRole("button", { name: "asked earlier" });
+	assert.equal(screen.getAllByRole("button", { name: "asked earlier" }).length, 2);
+	assert.equal(screen.getAllByRole("button", { name: "asked at a tip" }).length, 1);
+	await user.click(screen.getByRole("switch", { name: "Chats" }));
+	assert.equal(screen.queryByText("Common answer"), null);
+});
