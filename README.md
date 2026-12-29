@@ -2,6 +2,8 @@
 
 A Pi Roam plugin. Send `/tree` to go back to any point of a session, try another path, and return to an earlier one. It is Pi's `/tree`, with a panel that also works on a phone.
 
+**Works with Side Chat:** with [Side Chat](https://github.com/kanker2/pi-roam-side-chat) installed, add [Tree side chat](https://github.com/kanker2/pi-roam-tree-side-chat) to open a side chat from any entry of the tree, and to turn a side chat into a branch.
+
 ![The full tree: one answer with three branches, one of which starts with a branch summary](docs/full-tree.png)
 
 It switches the session’s **main conversation for everyone**. It does not undo file changes, tool effects, or messages on other branches.
