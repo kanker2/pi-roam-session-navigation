@@ -79,6 +79,17 @@ function Card({ session, conversation, offer, done }: Place & { offer: Offer; do
 	const write = to.kind === "ready" ? to.held.can.configure : undefined;
 	const action = useAction(write);
 	const ref = useRef<HTMLDivElement>(null);
+	// The choice takes the focus where the jump left it nowhere: a draft puts it in the message box instead.
+	const first = useRef<HTMLButtonElement>(null);
+	const ready = !!read && !!write;
+	useEffect(() => {
+		if (!ready) return;
+		const frame = requestAnimationFrame(() => {
+			const at = document.activeElement;
+			if (!at || at === document.body || at.tagName === "MAIN") first.current?.focus();
+		});
+		return () => cancelAnimationFrame(frame);
+	}, [ready]);
 	const asked = action.pending;
 	// A message sent without an answer to the card declines it.
 	useEffect(() => {
@@ -120,7 +131,14 @@ function Card({ session, conversation, offer, done }: Place & { offer: Offer; do
 	return (
 		<div className={styles.offer} ref={ref} data-offer="">
 			<span className={styles.ask}>{asked ? t("summing") : t("offer")}</span>
-			<Button density="compact" hierarchy="primary" pending={asked} disabled={!read || !write} onClick={yes}>
+			<Button
+				ref={first}
+				density="compact"
+				hierarchy="primary"
+				pending={asked}
+				disabled={!read || !write}
+				onClick={yes}
+			>
 				{t("yes")}
 			</Button>
 			<Button density="compact" hierarchy="tertiary" disabled={asked} onClick={done}>

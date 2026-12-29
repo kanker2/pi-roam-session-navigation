@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- The tree works with the keyboard alone: the arrows move between rows instead of opening their menus, a row's menu, preview and label input give the focus back to the row, typing on a row searches, and the offer to summarize takes the focus when nothing else has it.
+- The tree opens on the current tip, not in the search box, and returns to it after a refresh, a change of view or clearing the search.
 - **Open as a new session** works on long chats: the chat no longer passes through the browser, whose messages stop at 1 MiB. An error stays under the message box.
 - Do not freeze the page when no ancestor of the selected entry is visible.
 - Allow editing the current prompt without switching branches first.

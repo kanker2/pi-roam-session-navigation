@@ -82,7 +82,12 @@ div:has(> .browser) {
 .search:focus-within,
 .focus:focus-visible,
 .entry:focus-visible,
-.fold:focus-visible {
+.fold:focus-visible,
+.pin:focus-visible,
+.mark:focus-visible,
+.extra:focus-visible,
+.modes:focus-visible,
+.views button:focus-visible {
 	outline: 2px solid var(--semantic-color-focus-ring);
 	outline-offset: -2px;
 }

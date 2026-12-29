@@ -134,17 +134,20 @@ function Loaded(props: Ready) {
 	const { source, read } = props;
 	const { t } = useMessages(messages);
 	const [version, refresh] = useState(0);
-	const [model, setModel] = useState<Model>();
+	// Numbered by load: a fast reply can replace a snapshot without the loading step in between.
+	const [loaded, setLoaded] = useState<{ model: Model; load: number }>();
+	const loads = useRef(0);
+	const model = loaded?.model;
 	const [problem, setProblem] = useState<string>();
 	const { overlap } = useAction(read);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: version requests a new snapshot
 	useEffect(() => {
 		const controller = new AbortController();
 		setProblem(undefined);
-		setModel(undefined);
+		setLoaded(undefined);
 		void overlap((ctx) => loadTree(read, source, withAbortSignal(controller.signal, ctx))).then((result) => {
 			if (controller.signal.aborted) return;
-			if (result.kind === "done") setModel(result.value);
+			if (result.kind === "done") setLoaded({ model: result.value, load: ++loads.current });
 			else setProblem(result.error);
 		});
 		return () => controller.abort();
@@ -159,11 +162,11 @@ function Loaded(props: Ready) {
 				</Button>
 			</>
 		);
-	if (!model) return <output>{t("loading")}</output>;
+	if (!loaded || !model) return <output>{t("loading")}</output>;
 	function saveLabel(point: Point, label: string) {
 		const points = new Map(model!.points);
 		points.set(point.id, { ...point, label });
-		setModel({ ...model!, points });
+		setLoaded({ ...loaded!, model: { ...model!, points } });
 	}
 	const offered = (entry: number) => actions.flatMap(({ id }) => offers.get(id)?.(entry) ?? []);
 	const where = { session: props.session, conversation: source };
@@ -182,6 +185,7 @@ function Loaded(props: Ready) {
 				/>
 			))}
 			<Browser
+				key={loaded.load}
 				{...props}
 				model={model}
 				reload={reload}
@@ -232,6 +236,8 @@ function Browser(props: BrowserProps) {
 	const [folded, setFolded] = useState(new Set<number>());
 	// The entry shown in the preview window.
 	const [selected, select] = useState<number>();
+	// Whether closing the preview goes to the entry's row: not when the search box asked for it.
+	const backToRow = useRef(true);
 	const [cursor, setCursor] = useState(model.tip);
 	// Switches that are on take the selector's place; with both, either kind shows.
 	const [only, setOnly] = useState<Switch[]>([]);
@@ -280,39 +286,64 @@ function Browser(props: BrowserProps) {
 	const current = useRef<HTMLButtonElement>(null);
 	const list = useRef<HTMLDivElement>(null);
 	const query = useRef<HTMLInputElement>(null);
+	// The row with the focus, to give it back when a late update mounts its button again.
+	const held = useRef<Element>(null);
+	const row = (id: number) => list.current?.querySelector<HTMLButtonElement>(`[data-point="${id}"]`);
+	function focus(id: number) {
+		const to = row(id);
+		to?.focus({ preventScroll: true });
+		to?.scrollIntoView?.({ block: "nearest" });
+	}
+	// The tree opened or its view changed: the selected row, the current tip's, takes the focus. A person in the
+	// search box keeps it, unless they cleared the search with Escape.
+	const [returns, setReturns] = useState(0);
+	const fromSearch = useRef(false);
+	function home() {
+		setCursor(model.tip);
+		setReturns((n) => n + 1);
+	}
+	// biome-ignore lint/correctness/useExhaustiveDependencies: only when asked
 	useLayoutEffect(() => {
-		if (!window.matchMedia("(pointer: coarse)").matches) query.current?.focus({ preventScroll: true });
-	}, []);
+		const to = current.current;
+		if (!to) return;
+		const take = fromSearch.current;
+		fromSearch.current = false;
+		if (take || document.activeElement !== query.current) to.focus({ preventScroll: true });
+		to.scrollIntoView?.({ block: "center" });
+		// After a refresh the panel, which lost the focused button, takes the focus a frame later: take it back.
+		const frame = requestAnimationFrame(() => {
+			const at = document.activeElement;
+			if (at === document.body || at?.getAttribute("role") === "dialog") to.focus({ preventScroll: true });
+		});
+		return () => cancelAnimationFrame(frame);
+	}, [returns]);
+	useLayoutEffect(() => {
+		if (!held.current || held.current.isConnected) return;
+		held.current = null;
+		if (here) focus(here.id);
+	});
 	// biome-ignore lint/correctness/useExhaustiveDependencies: scroll when the cursor moves
 	useLayoutEffect(() => {
 		current.current?.scrollIntoView?.({ block: "nearest" });
 	}, [here]);
-	// "Show current" keeps the view: it goes to the tip, or to its closest entry shown.
-	function locate() {
-		const row = rows[visible(model.tip) ?? 0];
-		if (!row) return;
-		setCursor(row.point.id);
-		list.current?.querySelector(`[data-point="${row.point.id}"]`)?.scrollIntoView?.({ block: "center" });
-	}
 	// "Clear filters" goes back to the messages.
 	function reset() {
 		setSearch("");
 		setFilter("messages");
 		setOnly([]);
 		setFolded(new Set());
-		setCursor(model.tip);
-		current.current?.scrollIntoView?.({ block: "center" });
+		home();
 	}
 	function show(next: Filter) {
 		setFilter(next);
 		setOnly([]);
-		setCursor(model.tip);
 		setFolded(new Set());
+		home();
 	}
 	function flip(extra: Switch) {
 		setOnly(only.includes(extra) ? only.filter((x) => x !== extra) : [...only, extra]);
-		setCursor(model.tip);
 		setFolded(new Set());
+		home();
 	}
 	function toggle(id: number) {
 		const next = new Set(folded);
@@ -323,7 +354,14 @@ function Browser(props: BrowserProps) {
 	}
 	// The entry whose label is being written in its row.
 	const [naming, setNaming] = useState<number>();
-	function choose(node: Point) {
+	// The label's input goes away: back to its row, once that shows again.
+	const named = useRef<number>(undefined);
+	useLayoutEffect(() => {
+		if (naming === undefined && named.current !== undefined) focus(named.current);
+		named.current = naming;
+	});
+	function choose(node: Point, back = true) {
+		backToRow.current = back;
 		setCursor(node.id);
 		select(node.id);
 	}
@@ -343,47 +381,66 @@ function Browser(props: BrowserProps) {
 		);
 		if (result.kind === "done") props.onJump({ ...result.value, ...(left ? { offer: left } : {}) });
 	}
-	function key(event: KeyboardEvent) {
-		if (event.nativeEvent.isComposing || !here) return;
-		let next = index;
-		switch (event.key) {
-			case "ArrowDown":
-				next++;
-				break;
-			case "ArrowUp":
-				next--;
-				break;
-			case "PageDown":
-				next += 8;
-				break;
-			case "PageUp":
-				next -= 8;
-				break;
-			case "ArrowLeft":
-			case "ArrowRight": {
-				if (!list.current?.contains(event.target as Node) || !rows[index]?.fork || search.trim()) return;
-				if ((event.key === "ArrowLeft") !== folded.has(here.id)) toggle(here.id);
-				break;
+	// The row that many steps from the selected one, or an end of the list.
+	function step(key: string) {
+		const steps: Record<string, number> = {
+			ArrowDown: 1,
+			ArrowUp: -1,
+			PageDown: 8,
+			PageUp: -8,
+			Home: -rows.length,
+			End: rows.length,
+		};
+		const by = steps[key];
+		return by === undefined ? undefined : rows[Math.min(rows.length - 1, Math.max(0, index + by))]?.point;
+	}
+	function cycle(event: KeyboardEvent) {
+		if (event.key !== "o" || !event.ctrlKey) return false;
+		event.preventDefault();
+		show(filters[(filters.indexOf(filter as (typeof filters)[number]) + 1) % filters.length]!);
+		return true;
+	}
+	function searchKey(event: KeyboardEvent) {
+		if (event.nativeEvent.isComposing || cycle(event)) return;
+		if (event.key === "Escape" && search) {
+			// The first Escape clears the search; the next one closes the tree.
+			event.preventDefault();
+			event.stopPropagation();
+			setSearch("");
+			fromSearch.current = true;
+			home();
+		} else if (!here) return;
+		else if (event.key === "Enter") {
+			event.preventDefault();
+			choose(here, false);
+		} else if (/^(Arrow|Page)(Up|Down)$/.test(event.key)) {
+			// The arrows go to the rows, to the selected one first.
+			event.preventDefault();
+			focus(here.id);
+		}
+	}
+	// In the capture phase: a row's menu opens on the arrows too, which here move between rows.
+	function rowKey(event: KeyboardEvent) {
+		const target = event.target as Element;
+		// Not the menu, which is outside the list in the page, nor the label's input.
+		if (!list.current?.contains(target) || !(target instanceof HTMLButtonElement) || !here) return;
+		if (cycle(event) || event.ctrlKey || event.metaKey || event.altKey) return;
+		const to = step(event.key);
+		if (to) {
+			setCursor(to.id);
+			focus(to.id);
+		} else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+			if (rows[index]?.fork && !search.trim() && (event.key === "ArrowLeft") !== folded.has(here.id)) {
+				toggle(here.id);
+				focus(here.id);
 			}
-			case "Enter":
-				// On a row, Enter opens its menu.
-				if (list.current?.contains(event.target as Node)) return;
-				choose(here);
-				break;
-			case "o":
-				if (!event.ctrlKey) return;
-				show(filters[(filters.indexOf(filter as (typeof filters)[number]) + 1) % filters.length]!);
-				break;
-			default:
-				return;
+		} else {
+			// Typing searches: the focus moves before the browser types the character, so it lands in the box.
+			if (event.key === "Dead" || (event.key.length === 1 && event.key !== " ")) query.current?.focus();
+			return;
 		}
 		event.preventDefault();
-		if (next !== index) {
-			const point = rows[Math.min(rows.length - 1, Math.max(0, next))]!.point;
-			setCursor(point.id);
-			if (list.current?.contains(event.target as Node))
-				list.current.querySelector<HTMLButtonElement>(`[data-point="${point.id}"]`)?.focus();
-		}
+		event.stopPropagation();
 	}
 	return (
 		<div className={styles.browser}>
@@ -398,9 +455,13 @@ function Browser(props: BrowserProps) {
 						placeholder={t("search")}
 						onChange={(e) => {
 							setSearch(e.target.value);
-							setCursor(-1);
+							setCursor(e.target.value ? -1 : model.tip);
+							if (e.target.value) return;
+							// The box's clear button, not typing: the focus goes back to the tip.
+							if (!(e.nativeEvent as InputEvent).inputType) fromSearch.current = true;
+							setReturns((n) => n + 1);
 						}}
-						onKeyDown={key}
+						onKeyDown={searchKey}
 					/>
 				</label>
 				<span className={styles.count}>{t("count", rows.length)}</span>
@@ -423,7 +484,18 @@ function Browser(props: BrowserProps) {
 					</li>
 				))}
 			</ul>
-			<div className={styles.list} ref={list}>
+			{/* biome-ignore lint/a11y/noStaticElementInteractions: the keys of the buttons inside */}
+			<div
+				className={styles.list}
+				ref={list}
+				onKeyDownCapture={rowKey}
+				onFocus={(e) => {
+					held.current = e.currentTarget.contains(e.target) ? e.target : null;
+				}}
+				onBlur={() => {
+					held.current = null;
+				}}
+			>
 				{model.points.size === 1 ? (
 					<p className={styles.empty}>{t("noEntries")}</p>
 				) : rows.length === 0 ? (
@@ -456,6 +528,7 @@ function Browser(props: BrowserProps) {
 										type="button"
 										aria-label={closed ? t("unfold") : t("fold")}
 										aria-expanded={!closed}
+										tabIndex={focused ? 0 : -1}
 										onClick={() => toggle(p.id)}
 									>
 										{closed ? <ChevronRightIcon /> : <ExpandMoreIcon />}
@@ -497,7 +570,6 @@ function Browser(props: BrowserProps) {
 											className={styles.entry}
 											aria-current={p.id === model.tip ? "step" : undefined}
 											onFocus={() => setCursor(p.id)}
-											onKeyDown={key}
 										>
 											<span className={styles.meta}>
 												{/* The colour says who speaks (see the legend); entries without one keep their name. */}
@@ -543,6 +615,7 @@ function Browser(props: BrowserProps) {
 													key={kind}
 													type="button"
 													className={styles.mark}
+													tabIndex={focused ? 0 : -1}
 													title={name}
 													aria-label={name}
 													disabled={!open}
@@ -561,6 +634,7 @@ function Browser(props: BrowserProps) {
 									<button
 										type="button"
 										className={styles.pin}
+										tabIndex={focused ? 0 : -1}
 										data-on={p.label ? "" : undefined}
 										aria-label={t("label")}
 										title={t("label")}
@@ -576,7 +650,12 @@ function Browser(props: BrowserProps) {
 			</div>
 			{jump.error ? <ErrorLine text={jump.error} /> : null}
 			{selected === undefined ? null : (
-				<Preview read={props.read} point={model.points.get(selected)!} close={() => select(undefined)} />
+				<Preview
+					read={props.read}
+					point={model.points.get(selected)!}
+					close={() => select(undefined)}
+					back={() => (backToRow.current && row(selected)) || query.current}
+				/>
 			)}
 			<div className={styles.controls}>
 				<div className={styles.column}>
@@ -621,7 +700,7 @@ function Browser(props: BrowserProps) {
 					</fieldset>
 				</div>
 				<div className={styles.column}>
-					<Button hierarchy="tertiary" density="compact" onClick={locate} iconStart={<CallSplitIcon />}>
+					<Button hierarchy="tertiary" density="compact" onClick={home} iconStart={<CallSplitIcon />}>
 						{t("locate")}
 					</Button>
 					<button
@@ -633,6 +712,7 @@ function Browser(props: BrowserProps) {
 						title={t(mode)}
 						onClick={() => {
 							setMode(mode === "tree" ? "outline" : "tree");
+							home();
 							// Its switch goes away with the tree: do not leave it on unseen.
 							setOnly(only.filter((x) => x !== "tips"));
 						}}
@@ -813,7 +893,8 @@ function LabelRow({
 						aria-label={t("label")}
 						placeholder={t("label")}
 						maxLength={LABEL_MAX}
-						disabled={save.pending}
+						// Not disabled, which would drop the focus.
+						readOnly={save.pending}
 						value={label}
 						onChange={(e) => setLabel(e.target.value)}
 						onKeyDown={(e) => {
@@ -853,7 +934,17 @@ function PointTitle({ point }: { point: Point }) {
 }
 
 // The whole entry, rendered as in the chat, in a window of its own over the tree.
-function Preview({ point, read, close }: { point: Point; read: Reader; close: () => void }) {
+function Preview({
+	point,
+	read,
+	close,
+	back,
+}: {
+	point: Point;
+	read: Reader;
+	close: () => void;
+	back: () => HTMLElement | null;
+}) {
 	const { t } = useMessages(messages);
 	const [text, setText] = useState<string>();
 	const preview = useAction(read);
@@ -876,7 +967,7 @@ function Preview({ point, read, close }: { point: Point; read: Reader; close: ()
 			<Modal.Portal>
 				<Modal.Backdrop />
 				<Modal.Viewport>
-					<Modal.Popup className={styles.window}>
+					<Modal.Popup className={styles.window} finalFocus={back}>
 						<div className={styles.details}>
 							<div className={styles.toolbar}>
 								<Modal.Title className={styles.hidden}>{t("preview")}</Modal.Title>

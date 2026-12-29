@@ -33,6 +33,7 @@ Then send `/tree` in a session.
 In the main conversation, send `/tree` by itself, press the branch button in the composer, or choose **Open session tree…** in the command palette. The command opens a sheet instead of sending a prompt to the model.
 
 - Each row starts with its time. The panel opens on the **messages** of the full tree. The blue path leads to **Current**. A dot inside a ring marks a branch tip. Label an entry with the pin at the end of its row; clear the label to remove it.
+- The tree works with the keyboard alone. It opens on the current tip, and comes back to it when you change the view or clear the search (**Escape** in the search box; a second **Escape** closes the tree). **Up**, **Down**, **Page Up**, **Page Down**, **Home** and **End** move between rows, **Left** and **Right** fold and unfold a branch, and **Enter** opens the menu of a row. **Tab** reaches the marks and the pin of the selected row, and the switches. Type on a row to search.
 - Under each message of the main chat, buttons do **Continue from here** and **Open as a new session** without the tree (they need Configure access).
 - Press an entry for its menu:
   - **Continue from here**. On your prompt, the new path starts before it and its text and mentions wait unsent in the message box. On an answer or a tool step, the path goes on after it; on the last entry of a branch, this returns to that branch.

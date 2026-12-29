@@ -3,6 +3,7 @@ import { it, type TestContext } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as ctx, defineFacet } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { waitFor as page } from "@testing-library/dom";
 import { useEffect } from "react";
 import { type Jump, type Row, Tree } from "../contract.ts";
 import {
@@ -209,6 +210,60 @@ it("labels an entry from its row", async (t) => {
 	await user.type(screen.getByRole("textbox", { name: "Label this point" }), "Start here{Enter}");
 	assert.ok(await screen.findByText("Start here"));
 	assert.ok(!screen.queryByRole("textbox", { name: "Label this point" }), "input still open");
+});
+
+const focused = () => document.activeElement as HTMLElement;
+const onTip = () => assert.equal(focused().getAttribute("aria-current"), "step", focused().outerHTML.slice(0, 200));
+
+it("is used with the keyboard: rows, their menu and label, and typing to search", async (t) => {
+	const { user, screen } = await render(t, true);
+	await user.click(screen.getByRole("button", { name: "Messages" }));
+	onTip();
+	await user.keyboard("{Home}");
+	assert.match(focused().textContent!, /Session start/);
+	await user.keyboard("{ArrowDown}");
+	assert.match(focused().textContent!, /Question/);
+	assert.ok(!screen.queryByRole("menu"), "an arrow opened the menu");
+	await user.keyboard("{End}{PageUp}{ArrowDown}");
+	const at = focused();
+	await user.keyboard("{Enter}");
+	await screen.findByRole("menu");
+	await page(() => assert.equal(focused().getAttribute("role"), "menuitem"));
+	await user.keyboard("{Escape}");
+	await page(() => assert.ok(focused() === at, focused().outerHTML.slice(0, 200)));
+	await user.tab();
+	assert.equal(focused().getAttribute("aria-label"), "Label this point");
+	await user.keyboard("{Enter}");
+	await user.keyboard("{Escape}");
+	await page(() => assert.ok(focused() === at, focused().outerHTML.slice(0, 200)));
+	await user.keyboard("res");
+	const box = screen.getByRole("searchbox") as HTMLInputElement;
+	assert.ok(focused() === box, focused().outerHTML.slice(0, 200));
+	assert.equal(box.value, "res");
+	await user.keyboard("{ArrowDown}");
+	assert.match(focused().textContent!, /Research/);
+	await user.keyboard("e{Escape}");
+	assert.equal(box.value, "");
+	await page(onTip);
+	await user.keyboard("{Home}x{Backspace}");
+	assert.ok(focused() === box, "typing lost the box");
+});
+
+it("returns to the current tip when the view changes", async (t) => {
+	const { user, screen } = await render(t, true);
+	for (const name of ["All entries", "Show current", "User messages"]) {
+		await user.click(screen.getByRole("button", { name }));
+		if (name !== "User messages") onTip();
+		// Among the prompts, the one above the tip stands for it.
+		else assert.match(focused().textContent!, /Research/);
+	}
+	await user.click(screen.getByRole("button", { name: "Messages" }));
+	for (const name of ["Labeled", "Labeled", "Full tree", "Full tree", "Refresh tree"]) {
+		const control = screen.queryByRole("switch", { name }) ?? screen.getByRole("button", { name });
+		await user.click(control);
+		await page(() => assert.ok(focused().matches("[data-point]"), `${name}: ${focused().outerHTML.slice(0, 100)}`));
+		if (name !== "Labeled") await page(onTip);
+	}
 });
 
 it("has nothing to go on to from the current answer or an unpaired call", async (t) => {
