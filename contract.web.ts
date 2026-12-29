@@ -19,13 +19,29 @@ export type EntrySourceProps = {
 };
 /** A source is mounted once while the tree is open and draws nothing, so it may use hooks to check access. */
 export type EntryAction = { id: string; source: ComponentType<EntrySourceProps> };
-/** One mark on an entry (an id as in `EntrySourceProps`, or any id of a tool step). `open` runs after the tree has closed. */
-export type EntryMark = { entry: number; text: string; open?: () => void };
-/** One kind of mark: `title` names its switch in the tree, shown as it is. */
+/** One mark on an entry (an id as in `EntrySourceProps`, or any id of a tool step). */
+export type EntryMark = { entry: number; text: string };
+/** The marks of one kind that a row of the tree shows, as reported. */
+export type EntryMarkRow = {
+	/**
+	 * The conversation of the row's branch, not necessarily the one the tree was opened on. A row that is, or stands for,
+	 * the current tip gives the tree's own conversation; a row that stands for another branch tip (its own entry, or one
+	 * hidden below it) gives that tip's; any other row gives the one that owns its entry, or the tree's own on the current
+	 * path where the entry has none.
+	 */
+	conversation: ConversationKey;
+	marks: readonly EntryMark[];
+};
+/**
+ * One kind of mark: `title` names its switch in the tree, shown as it is. A row shows its marks of one kind as one
+ * button, the icon with their count.
+ */
 export type EntryMarkSet = {
 	title: string;
 	icon: ComponentType;
 	marks: readonly EntryMark[];
+	/** The press on a row's button, after the tree has closed. Without it the button is disabled. */
+	open?: (row: EntryMarkRow) => void;
 	/** Show the marks on the tips only, not on an entry that others follow. */
 	tipsOnly?: boolean;
 };

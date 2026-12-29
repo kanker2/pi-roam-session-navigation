@@ -663,21 +663,24 @@ div:has(> .browser) {
 	display: contents;
 }
 
-/* A mark another plugin puts on an entry: its icon and a short text. */
+/* The marks of one kind another plugin puts on a row: its icon and their count. */
 .mark {
 	flex: none;
 	align-self: center;
 	display: flex;
-	align-items: center;
-	gap: 4px;
-	max-width: 10em;
-	padding: 2px 6px;
+	align-items: flex-start;
+	gap: 1px;
+	padding: 4px 5px;
 	border: 0;
 	border-radius: 5px;
 	background: var(--hover);
 	color: var(--blue);
-	font-size: 11px;
+	font-size: 10px;
+	line-height: 1;
 	cursor: pointer;
+}
+.mark + .mark {
+	margin-left: 2px;
 }
 .mark:disabled {
 	cursor: default;
@@ -687,13 +690,7 @@ div:has(> .browser) {
 	height: 14px;
 	flex: none;
 }
-.markText {
-	overflow: hidden;
-	white-space: nowrap;
-	text-overflow: ellipsis;
-}
-@media (max-width: 600px) {
-	.markText {
-		display: none;
-	}
+.mark sup {
+	position: static;
+	font-weight: 600;
 }

@@ -71,6 +71,7 @@ import {
 	placeMarks,
 	pointOf,
 	type Reader,
+	rowConversation,
 	type Switch,
 	turnEnd,
 } from "./tree.ts";
@@ -200,7 +201,7 @@ type BrowserProps = Ready & {
 	markSets: MarkSets;
 };
 
-type Placed = EntryMark & { kind: string; icon: ComponentType; tipsOnly?: boolean | undefined };
+type Placed = { mark: EntryMark; kind: string; tipsOnly?: boolean | undefined };
 
 function Browser(props: BrowserProps) {
 	const { reload, markSets } = props;
@@ -212,7 +213,7 @@ function Browser(props: BrowserProps) {
 			for (const mark of set.marks) {
 				const id = pointOf(props.model, mark.entry)?.id;
 				if (id === undefined) continue;
-				marks.set(id, [...(marks.get(id) ?? []), { ...mark, kind, icon: set.icon, tipsOnly: set.tipsOnly }]);
+				marks.set(id, [...(marks.get(id) ?? []), { mark, kind, tipsOnly: set.tipsOnly }]);
 				if (!set.tipsOnly) marked.set(kind, (marked.get(kind) ?? new Set()).add(id));
 			}
 		// A tips-only kind's switch shows the tips that carry it, not the entries it was put on.
@@ -534,23 +535,33 @@ function Browser(props: BrowserProps) {
 								/>
 								{naming === p.id
 									? null
-									: [...(shownMarks.get(p.id) ?? [])].map(({ kind, icon: Icon, text, open, entry }) => (
-											<button
-												key={`${kind}:${entry}:${text}`}
-												type="button"
-												className={styles.mark}
-												title={text}
-												aria-label={text}
-												disabled={!open}
-												onClick={() => {
-													props.onClose();
-													open?.();
-												}}
-											>
-												<Icon />
-												<span className={styles.markText}>{text}</span>
-											</button>
-										))}
+									: [...markSets].map(([kind, { title, icon: Icon, open, marks }]) => {
+											// In the order reported.
+											const on = new Set([...(shownMarks.get(p.id) ?? [])].map((m) => m.mark));
+											const own = marks.filter((mark) => on.has(mark));
+											if (!own.length) return null;
+											const name = `${title} (${own.length}): ${own.map((m) => m.text).join(", ")}`;
+											return (
+												<button
+													key={kind}
+													type="button"
+													className={styles.mark}
+													title={name}
+													aria-label={name}
+													disabled={!open}
+													onClick={() => {
+														const conversation = rowConversation(model, props.source, p.id, (id) =>
+															shown.has(id),
+														);
+														props.onClose();
+														open?.({ conversation, marks: own });
+													}}
+												>
+													<Icon />
+													<sup>{own.length}</sup>
+												</button>
+											);
+										})}
 								{props.edit && p.id !== 0 && naming !== p.id ? (
 									<button
 										type="button"

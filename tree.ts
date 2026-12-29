@@ -270,6 +270,24 @@ export function pointOf(model: Model, id: number) {
 }
 
 /**
+ * The conversation of the branch a row stands for: the current tip's first, then that of a tip that is the row's entry
+ * or hidden below it, then the one that owns its entry.
+ */
+export function rowConversation(model: Model, source: ConversationKey, row: number, shown: (id: number) => boolean) {
+	// The start point is its own parent: stop there.
+	const stands = (tip: number) => {
+		let id = tip;
+		while (id && !shown(id)) id = model.points.get(id)!.parent;
+		return id === row;
+	};
+	if (stands(model.tip)) return source;
+	// An entry other branches follow has no hidden tip of its own to speak for.
+	const tip = model.tips.has(row) ? row : [...model.tips].find(stands);
+	const branch = model.points.get(tip ?? row)!.branch;
+	return (branch ?? source) as ConversationKey;
+}
+
+/**
  * What each row shows: the marks of its own entry and, on the row of a branch's tip, those of every entry that leads to
  * it. `ends` are the rows that stand for a tip; `shown` says which entries have a row.
  */

@@ -9,6 +9,7 @@ import {
 	type EntryAction,
 	EntryActions,
 	type EntryMarker,
+	type EntryMarkRow,
 	type EntryMarkSourceProps,
 	EntryMarks,
 } from "../contract.web.ts";
@@ -240,33 +241,64 @@ it("leaves prompts and chips alone unless the entire composer is the command", (
 		assert.equal(isCommand(draft), false);
 });
 
-it("shows another plugin's marks on their entry and on the tips that follow it", async (t) => {
-	let opened = 0;
+it("shows one button per kind of mark, with the count and the row's conversation", async (t) => {
+	const opened: EntryMarkRow[] = [];
+	const marks = [
+		{ entry: 3, text: "shared note" },
+		// An earlier id of a tool step, which only the current branch passes.
+		{ entry: 6, text: "tool note" },
+	];
+	function Notes({ report }: EntryMarkSourceProps) {
+		useEffect(() => {
+			report({ title: "Notes", icon: () => null, marks, open: (row) => opened.push(row) });
+			return () => report(undefined);
+		}, [report]);
+		return null;
+	}
+	const { user, screen } = await render(t, false, rows, [], [{ id: "test.notes", source: Notes }]);
+	const one = "Notes (1): shared note";
+	const two = "Notes (2): shared note, tool note";
+	// The tip of the current branch carries both; entry 3 and the other tip one, the tool step the other.
+	const both = await screen.findByRole("button", { name: two });
+	assert.equal(both.textContent, "2");
+	assert.equal(screen.getAllByRole("button", { name: one }).length, 2);
+	assert.ok(screen.getByRole("button", { name: "Notes (1): tool note" }));
+	await user.click(screen.getByRole("switch", { name: "Notes" }));
+	assert.equal(screen.queryByText("Research"), null);
+	await user.click(screen.getByRole("switch", { name: "Notes" }));
+	// The shared answer (on the current path), the other tip, the current tip.
+	const [shared, other] = screen.getAllByRole("button", { name: one });
+	for (const button of [shared!, other!, screen.getByRole("button", { name: two })]) await user.click(button);
+	assert.deepEqual(
+		opened.map((row) => row.conversation),
+		[source, side, source],
+	);
+	assert.deepEqual(opened[2]!.marks, marks);
+});
+
+it("gives a row that stands for a hidden branch tip that tip's conversation", async (t) => {
+	const opened: EntryMarkRow[] = [];
 	function Notes({ report }: EntryMarkSourceProps) {
 		useEffect(() => {
 			report({
 				title: "Notes",
 				icon: () => null,
-				marks: [
-					{ entry: 3, text: "shared note", open: () => opened++ },
-					// An earlier id of a tool step, which only the current branch passes.
-					{ entry: 6, text: "tool note" },
-				],
+				marks: [{ entry: 9, text: "below" }],
+				open: (row) => opened.push(row),
 			});
 			return () => report(undefined);
 		}, [report]);
 		return null;
 	}
 	const { user, screen } = await render(t, false, rows, [], [{ id: "test.notes", source: Notes }]);
-	const shared = () => screen.getAllByRole("button", { name: "shared note" });
-	// Entry 3 and the tips of both branches; the tool step and the tip after it.
-	await screen.findAllByRole("button", { name: "shared note" });
-	assert.equal(shared().length, 3);
-	assert.equal(screen.getAllByRole("button", { name: "tool note" }).length, 2);
-	await user.click(screen.getByRole("switch", { name: "Notes" }));
-	assert.equal(screen.queryByText("Research"), null);
-	await user.click(shared()[0]!);
-	assert.equal(opened, 1);
+	await screen.findByRole("button", { name: "Notes (1): below" });
+	// Among the prompts, the other branch's answer is hidden: the prompt it leaves stands for it.
+	await user.click(screen.getByRole("button", { name: "User messages" }));
+	await user.click(screen.getByRole("button", { name: "Notes (1): below" }));
+	assert.deepEqual(
+		opened.map((row) => row.conversation),
+		[side],
+	);
 });
 
 it("shows tips-only marks on the tips, not on an entry that others follow", async (t) => {
@@ -286,9 +318,11 @@ it("shows tips-only marks on the tips, not on an entry that others follow", asyn
 		return null;
 	}
 	const { user, screen } = await render(t, false, rows, [], [{ id: "test.chats", source: Chats }]);
-	await screen.findAllByRole("button", { name: "asked earlier" });
-	assert.equal(screen.getAllByRole("button", { name: "asked earlier" }).length, 2);
-	assert.equal(screen.getAllByRole("button", { name: "asked at a tip" }).length, 1);
+	// Both tips follow entry 3, which has no button of its own.
+	const earlier = await screen.findByRole("button", { name: "Chats (1): asked earlier" });
+	assert.ok((earlier as HTMLButtonElement).disabled, "enabled without open");
+	assert.ok(screen.getByRole("button", { name: "Chats (2): asked earlier, asked at a tip" }));
+	assert.equal(screen.getAllByRole("button", { name: /^Chats \(/ }).length, 2);
 	await user.click(screen.getByRole("switch", { name: "Chats" }));
 	assert.equal(screen.queryByText("Common answer"), null);
 });
