@@ -70,25 +70,29 @@ function Buttons({ session, conversation, read, edit }: Place & { read: Reader; 
 	const fork = useFork({ session, source: conversation, edit, onClose: () => {} });
 	const action = useAction(edit);
 
+	// The chat may arrive after the message box, above all on a slow connection: look for it on every change of the
+	// page, at most once a frame.
 	useEffect(() => {
-		let view = anchor.current?.parentElement;
-		while (view && !view.querySelector("[data-transcript-scroller]")) view = view.parentElement;
-		if (!view) return;
-		const root = view;
+		let frame = 0;
 		const scan = () => {
-			const next = targets(root);
+			frame = 0;
+			let view = anchor.current?.parentElement;
+			while (view && !view.querySelector("[data-transcript-scroller]")) view = view.parentElement;
+			const next = view ? targets(view) : [];
 			setFound((now) =>
 				now.length === next.length && now.every((x, i) => x.box === next[i]!.box && x.last === next[i]!.last)
 					? now
 					: next,
 			);
 		};
-		const watch = new MutationObserver(scan);
-		watch.observe(root, { childList: true, subtree: true });
+		const watch = new MutationObserver(() => {
+			frame ||= requestAnimationFrame(scan);
+		});
+		watch.observe(document.body, { childList: true, subtree: true });
 		scan();
 		return () => {
 			watch.disconnect();
-			for (const box of root.querySelectorAll("[data-tree-actions]")) box.remove();
+			cancelAnimationFrame(frame);
 		};
 	}, []);
 
