@@ -3,7 +3,7 @@ import { it, type TestContext } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as ctx, defineFacet } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
-import { waitFor as page } from "@testing-library/dom";
+import { waitFor as page, waitFor } from "@testing-library/dom";
 import { useEffect } from "react";
 import { type Jump, type Row, Tree } from "../contract.ts";
 import {
@@ -38,6 +38,8 @@ async function render(
 	data = rows,
 	extra: EntryAction[] = [],
 	marks: EntryMarker[] = [],
+	// What the server holds, to change between openings; `gate` holds its next answers back.
+	now: { tip: number; gate?: Promise<unknown>; fail?: string } = { tip: 8 },
 ) {
 	const asked: Jump[] = [];
 	const went: Destination[] = [];
@@ -51,12 +53,16 @@ async function render(
 						host.serve(
 							Tree,
 							() => ({
-								branches: async () => [
-									{ conversation: source, base: 0, tip: 8 },
-									{ conversation: side, base: 3, tip: 9 },
-								],
+								branches: async () => {
+									await now.gate;
+									if (now.fail) throw new Error(now.fail);
+									return [
+										{ conversation: source, base: 0, tip: now.tip },
+										{ conversation: side, base: 3, tip: 9 },
+									];
+								},
 								page: async ({ conversation }) =>
-									data.filter((r) => (conversation === source ? r.id < 9 : r.id === 9)),
+									data.filter((r) => (conversation === source ? r.id !== 9 : r.id === 9)),
 								preview: async ({ id }) => data.find((r) => r.id === id)!.text,
 								label: async () => null,
 								branch: async () => ({ conversation: side, tip: 9 }),
@@ -66,6 +72,7 @@ async function render(
 								summarize: async () => "",
 								note: async () => null,
 								jump: async (ask) => {
+									if (ask.tip !== now.tip) throw new Error("The conversation changed.");
 									asked.push(ask);
 									return { conversation: side };
 								},
@@ -94,7 +101,18 @@ async function render(
 		ctx,
 	);
 	t.after(() => page.close(ctx));
-	page.render(<TreeDialog session={session} source={source} onJump={(to) => went.push(to)} onClose={() => {}} />);
+	let openings = 0;
+	const reopen = () =>
+		page.render(
+			<TreeDialog
+				key={openings++}
+				session={session}
+				source={source}
+				onJump={(to) => went.push(to)}
+				onClose={() => {}}
+			/>,
+		);
+	reopen();
 	await page.screen.findByText("Research");
 	// Messages, of users and Pi, show at first.
 	assert.ok(page.screen.getByText(data.find((r) => r.id === 8)!.text));
@@ -104,7 +122,7 @@ async function render(
 	await page.user.click(full);
 	assert.ok(!page.screen.queryByText("Other branch"));
 	await page.user.click(full);
-	return { ...page, asked, went };
+	return { ...page, asked, went, reopen };
 }
 
 type Page = Awaited<ReturnType<typeof render>>;
@@ -303,6 +321,123 @@ it("leaves prompts and chips alone unless the entire composer is the command", (
 	assert.ok(isCommand(["/tree "]));
 	for (const draft of [["/treehouse"], ["about /tree"], ["/tree path"], ["/tree", {}], []])
 		assert.equal(isCommand(draft), false);
+});
+
+// A tree open a second time, with the server's answer held back until `answer`.
+async function again(t: TestContext) {
+	const data = [...rows];
+	const now: { tip: number; gate?: Promise<unknown>; fail?: string } = { tip: 8 };
+	const page = await render(t, true, data, [], [], now);
+	const held = Promise.withResolvers<void>();
+	now.gate = held.promise;
+	const old = document.querySelector("[data-point]");
+	page.reopen();
+	await waitFor(() => assert.ok(document.querySelector("[data-point]") !== old, "old tree"));
+	// The kept tree, on its tip, before the server answered.
+	await waitFor(onTip);
+	const newer = () => {
+		data.push({ id: 10, role: "answer", text: "Newer answer" });
+		now.tip = 10;
+	};
+	return { ...page, data, now, newer, answer: held.resolve };
+}
+const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
+const isFocused = (element: Element) =>
+	assert.ok(document.activeElement === element, focused().outerHTML.slice(0, 200));
+
+it("shows the tree it had at once, and leaves it alone when nothing changed", async (t) => {
+	const { user, screen, answer } = await again(t);
+	await user.click(screen.getByLabelText("Collapse branches"));
+	await user.click(screen.getByText("Common answer"));
+	const menu = await screen.findByRole("menu");
+	await waitFor(() => assert.ok(menu.contains(document.activeElement)));
+	const at = focused();
+	const list = document.querySelector("[data-point]");
+	answer();
+	await settle();
+	assert.ok(screen.getByRole("menu") === menu, "menu remounted");
+	assert.ok(document.querySelector("[data-point]") === list, "rows remounted");
+	isFocused(at);
+	assert.ok(!screen.queryByText("Other branch"), "unfolded");
+});
+
+it("moves to a new tip from the old one only", async (t) => {
+	const { screen, newer, answer } = await again(t);
+	newer();
+	answer();
+	await screen.findByText("Newer answer");
+	await page(() => assert.match(focused().textContent!, /Newer answer/));
+});
+
+it("keeps the selected row, the search and an open menu when the tree changed", async (t) => {
+	const { user, screen, newer, answer } = await again(t);
+	await user.click(screen.getByText("Common answer"));
+	const menu = await screen.findByRole("menu");
+	await waitFor(() => assert.ok(menu.contains(document.activeElement)));
+	const at = focused();
+	newer();
+	answer();
+	await screen.findByText("Newer answer");
+	await settle();
+	assert.ok(screen.getByRole("menu") === menu, "menu remounted");
+	isFocused(at);
+	await user.keyboard("{Escape}");
+	await page(() => assert.match(focused().textContent!, /Common answer/));
+});
+
+it("keeps what is typed, in the search and in a label", async (t) => {
+	const { user, screen, newer, answer } = await again(t);
+	await user.click(screen.getAllByRole("button", { name: "Label this point" })[0]!);
+	await user.keyboard("half");
+	const input = screen.getByRole("textbox", { name: "Label this point" }) as HTMLInputElement;
+	newer();
+	answer();
+	await screen.findByText("Newer answer");
+	await settle();
+	isFocused(input);
+	assert.equal(input.value, "half");
+	await user.keyboard("{Escape}");
+	await user.type(screen.getByRole("searchbox"), "answer");
+	assert.ok(screen.getByText("Newer answer"));
+});
+
+it("shows a label written elsewhere after the refresh", async (t) => {
+	const { screen, data, answer } = await again(t);
+	data[1] = { ...data[1]!, label: "From elsewhere" };
+	answer();
+	assert.ok(await screen.findByText("From elsewhere"));
+});
+
+it("keeps the tree and says why when the refresh fails", async (t) => {
+	const { screen, now, answer } = await again(t);
+	now.fail = "Offline";
+	answer();
+	assert.ok(await screen.findByText(/Could not refresh the tree: .*/));
+	assert.ok(screen.getByText("Research"));
+});
+
+it("has a jump from a tree that is out of date refused", async (t) => {
+	const page = await again(t);
+	const { screen, newer, asked, went } = page;
+	newer();
+	await pick(page, screen.getByText("Common answer"), "Continue from here");
+	await settle();
+	assert.deepEqual([asked.length, went.length], [0, 0]);
+	assert.ok(screen.getByText("Research"), "tree gone");
+	page.answer();
+	await screen.findByText("Newer answer");
+});
+
+it("updates the kept tree with a saved label", async (t) => {
+	const { user, screen, reopen, data, answer } = await again(t);
+	answer();
+	await settle();
+	await user.click(screen.getAllByRole("button", { name: "Label this point" })[0]!);
+	await user.keyboard("Start here{Enter}");
+	await screen.findByText("Start here");
+	data[0] = { ...data[0]!, label: "Start here" };
+	reopen();
+	assert.ok(await screen.findByText("Start here"));
 });
 
 // A kind of mark, and the rows its buttons were pressed on.

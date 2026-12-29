@@ -30,11 +30,13 @@ import {
 	note,
 	observeForks,
 	observeLabels,
+	PAGE,
 	page,
 	preview,
 	summarizeBranch,
 } from "../navigation.ts";
 import { SummaryTask } from "../summary.ts";
+import { forgetTrees, keepTree, keptTree, loadTree, type Model, type Reader } from "../tree.ts";
 
 const now = 1234;
 const message = (text: string): AssistantMessage => ({
@@ -95,7 +97,7 @@ const result = (c: Conversation, id: string, text: string, isError = false) =>
 
 it("shows a finished call as one step, across a page break, and jumps to its result", async (t) => {
 	const { root, h, source } = await setup(t, async () => message("Unused"));
-	for (let i = 0; i < 94; i++) await assistant(root, "prior");
+	for (let i = 0; i < PAGE - 2; i++) await assistant(root, "prior");
 	await user(root, "Research");
 	const invocation = await call(root, "paper");
 	const output = await result(root, "paper", "Actual evidence");
@@ -265,7 +267,7 @@ it("bounds a multi-page summary", async (t) => {
 	});
 	await user(root, "Research question: compare the papers.");
 	const body = "See [Table 1](https://example.test/1).  \n".repeat(3600);
-	for (let i = 0; i < 100; i++) {
+	for (let i = 0; i < PAGE; i++) {
 		await append(root, {
 			kind: "pi.tool-result",
 			model: [
@@ -282,7 +284,7 @@ it("bounds a multi-page summary", async (t) => {
 	}
 	const final = await assistant(root, body);
 	const earlier = await page(h, root.id, 0, final.id, ctx);
-	assert.equal(earlier.length, 96);
+	assert.equal(earlier.length, PAGE);
 	assert.equal((await page(h, root.id, earlier.at(-1)!.id, final.id, ctx)).at(-1)?.id, final.id);
 	await summarizeBranch(h, { conversation: source, after: 0, through: final.id }, ctx);
 	assert.match(request, /Research question/);
@@ -447,4 +449,50 @@ it("follows the entries where the session goes on in more than one way", async (
 	const again = await observeForks(h, { advance() {}, end() {} }, ctx);
 	assert.deepEqual(again.value.forks, live);
 	again.detach();
+});
+
+it("loads a few branches at once, and stops them all when one fails", async () => {
+	const branches = Array.from({ length: 100 }, (_, i) => ({
+		conversation: conversationKey((i + 1) as never),
+		base: 0,
+		tip: i + 1,
+	}));
+	let running = 0;
+	let most = 0;
+	let calls = 0;
+	const signals: AbortSignal[] = [];
+	const read = (fail?: number) =>
+		({
+			branches: async () => branches,
+			page: async ({ through }: { through: number }, c: typeof ctx) => {
+				signals.push(c.abortSignal!);
+				calls++;
+				most = Math.max(most, ++running);
+				await new Promise((resolve) => setTimeout(resolve, through % 3));
+				running--;
+				if (through === fail) throw new Error("lost");
+				return [{ id: through, role: "user", text: "x" }];
+			},
+		}) as unknown as Reader;
+	const model = await loadTree(read(), branches[0]!.conversation, ctx);
+	assert.equal(model.points.size, 101);
+	assert.equal(most, 6);
+	calls = 0;
+	await assert.rejects(loadTree(read(20), branches[0]!.conversation, ctx), /lost/);
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	assert.ok(calls < 30, `${calls} calls`);
+	assert.ok(signals.at(-1)!.aborted);
+});
+
+it("keeps the five trees used last, per page", () => {
+	const here = {};
+	const tree = {} as Model;
+	for (const key of ["a", "b", "c", "d", "e", "a", "f"]) keepTree(here, key, tree);
+	assert.deepEqual(
+		["a", "b", "c", "d", "e", "f"].filter((key) => keptTree(here, key)),
+		["a", "c", "d", "e", "f"],
+	);
+	assert.ok(!keptTree({}, "a"));
+	forgetTrees(here);
+	assert.ok(!keptTree(here, "a"));
 });

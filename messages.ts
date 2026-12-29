@@ -11,6 +11,7 @@ export const messages = plugin.messages({
 		running: "Another jump is already in progress.",
 		summaryFailed: (why: string) => `Could not summarize the branch: ${why}`,
 		summary: "Branch summary",
+		stale: (why: string) => `Could not refresh the tree: ${why}`,
 		answerKept: "Original answer follows",
 		loading: "Loading tree…",
 		previewing: "Loading preview…",

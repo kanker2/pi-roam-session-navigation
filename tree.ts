@@ -1,4 +1,4 @@
-import type { Context } from "@earendil-works/pi-roam/v1";
+import { type Context, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import type { Access } from "@earendil-works/pi-roam/v1/web";
 import type { Branch, Row, Tree } from "./contract.ts";
@@ -29,21 +29,38 @@ export type Extra = (typeof extras)[number];
 export type Switch = Extra | `mark:${string}`;
 export type Filter = (typeof filters)[number] | Switch;
 
+// How many branches load at once.
+const CALLS = 6;
+
 // Snapshot the tips first: a long session can take several pages to load, and
 // another person's send midway must not silently change where our jump starts.
 export async function loadTree(read: Reader, source: ConversationKey, ctx: Context): Promise<Model> {
 	const branches = await read.branches({}, ctx);
 	const points = new Map<number, Point>([[0, { id: 0, role: "start", text: "", parent: 0 }]]);
-	for (const { conversation, base, tip } of branches) {
-		let after = base;
-		while (after < tip) {
-			const rows = await read.page({ conversation, after, through: tip }, ctx);
-			if (!rows.length) throw new Error("Missing entries. Refresh the tree.");
-			for (const row of rows) {
-				points.set(row.id, { ...row, parent: after, branch: conversation });
-				after = row.id;
+	// One failure aborts the calls of the other branches.
+	const stop = new AbortController();
+	const calls = withAbortSignal(stop.signal, ctx);
+	// Shared by the loaders: each takes the next branch.
+	const queue = branches.values();
+	async function load() {
+		for (const { conversation, base, tip } of queue) {
+			let after = base;
+			while (after < tip) {
+				stop.signal.throwIfAborted();
+				const rows = await read.page({ conversation, after, through: tip }, calls);
+				if (!rows.length) throw new Error("Missing entries. Refresh the tree.");
+				for (const row of rows) {
+					points.set(row.id, { ...row, parent: after, branch: conversation });
+					after = row.id;
+				}
 			}
 		}
+	}
+	try {
+		await Promise.all(Array.from({ length: CALLS }, load));
+	} catch (error) {
+		stop.abort();
+		throw error;
 	}
 	return modelOf(points, branches, source);
 }
@@ -285,3 +302,30 @@ export function placeMarks<T>(model: Model, marks: ReadonlyMap<number, T[]>, sho
 	}
 	return rows;
 }
+
+/** Whether two loads show the same tree. */
+export function unchanged(a: Model, b: Model) {
+	const text = (point: Point | undefined) => point && JSON.stringify(Object.entries(point).sort());
+	return (
+		a.tip === b.tip &&
+		a.points.size === b.points.size &&
+		a.tips.size === b.tips.size &&
+		[...a.tips].every((id) => b.tips.has(id)) &&
+		[...a.points].every(([id, point]) => text(point) === text(b.points.get(id)))
+	);
+}
+
+// The last tree of each conversation, per page (its host) and in memory only, newest used last.
+const trees = new WeakMap<object, Map<string, Model>>();
+const KEPT = 5;
+export function keptTree(page: object, key: string) {
+	return trees.get(page)?.get(key);
+}
+export function keepTree(page: object, key: string, model: Model) {
+	const kept = trees.get(page) ?? new Map<string, Model>();
+	trees.set(page, kept);
+	kept.delete(key);
+	kept.set(key, model);
+	if (kept.size > KEPT) kept.delete(kept.keys().next().value!);
+}
+export const forgetTrees = (page: object) => trees.delete(page);

@@ -69,6 +69,9 @@ export function branches(harness: Harness, ctx: Context) {
 	}, ctx);
 }
 
+// A row is at most a few KB (its text is trimmed), so a page stays far below the 16 MiB of a message to the browser.
+export const PAGE = 1000;
+
 // Short, bounded reads. Never send provider payloads, tool results, or the whole
 // conversation to the page just to draw a line in the tree.
 export async function page(harness: Harness, id: ConversationId, after: number, through: number, ctx: Context) {
@@ -78,7 +81,7 @@ export async function page(harness: Harness, id: ConversationId, after: number, 
 		if (after < (c.parent?.at ?? 0)) throw refused("missing");
 		const rows = await tx.scanEntries(
 			{ conversationId: id, minEntryId: (after + 1) as EntryId, maxEntryId: through as EntryId, order: "ascending" },
-			96,
+			PAGE,
 		);
 		return (await stepRows(tx, rows.items)).map((row) => {
 			const label = saved?.labels[row.id];

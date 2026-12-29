@@ -46,4 +46,12 @@ export default async ({ b, phone, step, shot, press, say }: any) => {
 		await at("[data-point][aria-current]");
 		await shot("keyboard");
 	});
+	await step("reopen the tree, kept from before", async () => {
+		await press("Close");
+		await b.wait(`!document.querySelector("${sheet}")`);
+		await press("Session tree");
+		await b.wait(`document.querySelector("[data-point]")`);
+		await b.settled(sheet);
+		await shot("reopen");
+	});
 };

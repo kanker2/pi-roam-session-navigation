@@ -20,6 +20,7 @@ import {
 	SubdirectoryArrowRightIcon,
 	useAction,
 	useHeld,
+	useHost,
 	useMe,
 	useMessages,
 	usePopup,
@@ -60,7 +61,10 @@ import {
 	extras,
 	type Filter,
 	filters,
+	forgetTrees,
 	incomplete,
+	keepTree,
+	keptTree,
 	type Line,
 	leftBehind,
 	lines,
@@ -74,6 +78,7 @@ import {
 	type Reader,
 	type Switch,
 	turnEnd,
+	unchanged,
 } from "./tree.ts";
 
 // The branch a jump leaves, to summarize into the chat it goes to if the person asks.
@@ -90,10 +95,15 @@ type Ready = Props & { read: Reader; edit?: Editor };
 export function TreeDialog(props: Props) {
 	const hold = useHeld(Tree, { session: props.session }, []);
 	const { t } = useMessages(messages);
+	const host = useHost();
 	if (hold.kind === "loading") return <output>{t("loading")}</output>;
-	if (hold.kind !== "ready" || !hold.held.can.read)
+	if (hold.kind !== "ready" || !hold.held.can.read) {
+		// Without access nothing read before stays.
+		forgetTrees(host);
 		return <ErrorLine text={hold.kind === "failed" ? hold.error : t("unavailable")} />;
-	return <Loaded {...props} read={hold.held.can.read} edit={hold.held.can.configure} />;
+	}
+	const key = `${props.session}/${props.source}`;
+	return <Loaded key={key} {...props} read={hold.held.can.read} edit={hold.held.can.configure} />;
 }
 
 type Offers = ReadonlyMap<string, NonNullable<Parameters<EntrySourceProps["report"]>[0]>>;
@@ -134,26 +144,55 @@ function Loaded(props: Ready) {
 	const { source, read } = props;
 	const { t } = useMessages(messages);
 	const [version, refresh] = useState(0);
-	// Numbered by load: a fast reply can replace a snapshot without the loading step in between.
-	const [loaded, setLoaded] = useState<{ model: Model; load: number }>();
+	const host = useHost();
+	const key = `${props.session}/${source}`;
+	// A tree loaded before shows at once, while it loads again behind. The number is Browser's key: the same while a
+	// load only brings the tree up to date.
 	const loads = useRef(0);
+	const [loaded, setLoaded] = useState(() => {
+		const model = keptTree(host, key);
+		return model && { model, load: 0 };
+	});
 	const model = loaded?.model;
 	const [problem, setProblem] = useState<string>();
 	const { overlap } = useAction(read);
+	// The load under way or done: the fresh model, nothing where it failed or was replaced.
+	const loading = useRef<Promise<Model | undefined>>(undefined);
+	const busy = useRef(false);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: version requests a new snapshot
 	useEffect(() => {
 		const controller = new AbortController();
 		setProblem(undefined);
-		setLoaded(undefined);
-		void overlap((ctx) => loadTree(read, source, withAbortSignal(controller.signal, ctx))).then((result) => {
+		busy.current = true;
+		const load = overlap((ctx) => loadTree(read, source, withAbortSignal(controller.signal, ctx)));
+		loading.current = load.then((result) => {
 			if (controller.signal.aborted) return;
-			if (result.kind === "done") setLoaded({ model: result.value, load: ++loads.current });
-			else setProblem(result.error);
+			busy.current = false;
+			if (result.kind !== "done") return void setProblem(result.error);
+			const next = result.value;
+			keepTree(host, key, next);
+			setLoaded((old) => {
+				if (!old) return { model: next, load: ++loads.current };
+				return unchanged(old.model, next) ? old : { ...old, model: next };
+			});
+			return next;
 		});
 		return () => controller.abort();
-	}, [overlap, read, source, version]);
-	const reload = () => refresh((n) => n + 1);
-	if (problem)
+	}, [overlap, read, source, version, host, key]);
+	const reload = () => {
+		setLoaded(undefined);
+		refresh((n) => n + 1);
+	};
+	// The newest load's model, also when a later one replaced the load asked about.
+	async function fresh() {
+		for (;;) {
+			const load = loading.current;
+			const next = await load;
+			if (load === loading.current) return next;
+		}
+	}
+	if (!loaded || !model) {
+		if (!problem) return <output>{t("loading")}</output>;
 		return (
 			<>
 				<ErrorLine text={problem} />
@@ -162,11 +201,19 @@ function Loaded(props: Ready) {
 				</Button>
 			</>
 		);
-	if (!loaded || !model) return <output>{t("loading")}</output>;
+	}
 	function saveLabel(point: Point, label: string) {
-		const points = new Map(model!.points);
-		points.set(point.id, { ...point, label });
-		setLoaded({ ...loaded!, model: { ...model!, points } });
+		// On the newest model: a load may have brought one while the label was saved.
+		setLoaded((old) => {
+			const at = old?.model.points.get(point.id);
+			if (!old || !at) return old;
+			const points = new Map(old.model.points).set(at.id, { ...at, label });
+			const next = { ...old.model, points };
+			keepTree(host, key, next);
+			return { ...old, model: next };
+		});
+		// A load under way may have read the old label.
+		if (busy.current) refresh((n) => n + 1);
 	}
 	const offered = (entry: number) => actions.flatMap(({ id }) => offers.get(id)?.(entry) ?? []);
 	const where = { session: props.session, conversation: source };
@@ -189,6 +236,8 @@ function Loaded(props: Ready) {
 				{...props}
 				model={model}
 				reload={reload}
+				stale={problem}
+				fresh={fresh}
 				saveLabel={saveLabel}
 				offered={offered}
 				markSets={markSets}
@@ -200,6 +249,9 @@ function Loaded(props: Ready) {
 type BrowserProps = Ready & {
 	model: Model;
 	reload: () => void;
+	/** Why the tree shown could not be brought up to date. */
+	stale: string | undefined;
+	fresh: () => Promise<Model | undefined>;
 	saveLabel: (point: Point, label: string) => void;
 	offered: (entry: number) => EntryOffer[];
 	markSets: MarkSets;
@@ -207,6 +259,10 @@ type BrowserProps = Ready & {
 
 function Browser(props: BrowserProps) {
 	const { reload, markSets } = props;
+	// What had the focus before a newer tree moves its rows: read here, ahead of the change to the page.
+	const seen = useRef(props.model);
+	const hadFocus = useRef<Element | null>(null);
+	if (seen.current !== props.model) hadFocus.current = document.activeElement;
 	// The model with the marks on the points that stand for their entries.
 	const [model, marks] = useMemo(() => {
 		const marks = new Map<number, EntryMark[]>();
@@ -325,7 +381,7 @@ function Browser(props: BrowserProps) {
 	// biome-ignore lint/correctness/useExhaustiveDependencies: scroll when the cursor moves
 	useLayoutEffect(() => {
 		current.current?.scrollIntoView?.({ block: "nearest" });
-	}, [here]);
+	}, [here?.id]);
 	// "Clear filters" goes back to the messages.
 	function reset() {
 		setSearch("");
@@ -360,6 +416,35 @@ function Browser(props: BrowserProps) {
 		if (naming === undefined && named.current !== undefined) focus(named.current);
 		named.current = naming;
 	});
+	// A newer tree arrived. The person's view stays; the cursor goes to the new tip only from the old one.
+	const atTip = useRef(false);
+	useLayoutEffect(() => {
+		const wasAtTip = atTip.current;
+		const tipRow = rows[visible(model.tip) ?? 0]?.point.id;
+		atTip.current = here?.id === tipRow;
+		if (seen.current === props.model) return;
+		seen.current = props.model;
+		if (selected !== undefined && !model.points.has(selected)) select(undefined);
+		if (naming !== undefined && !model.points.has(naming)) setNaming(undefined);
+		const busy =
+			naming !== undefined ||
+			selected !== undefined ||
+			list.current?.querySelector("[aria-expanded=true][data-point]");
+		const before = hadFocus.current;
+		const follow = !busy && !search && (wasAtTip || (cursor !== -1 && !model.points.has(cursor)));
+		if (follow) setCursor(model.tip);
+		if (!(before instanceof HTMLElement)) return;
+		const to = follow && before.matches("[data-point]") && tipRow !== undefined ? row(tipRow) : before;
+		const back = () => {
+			const at = document.activeElement;
+			if (at !== to && (at === before || at === document.body || at?.getAttribute("role") === "dialog"))
+				to?.isConnected ? to.focus({ preventScroll: true }) : current.current?.focus({ preventScroll: true });
+		};
+		back();
+		if (to !== before) to?.scrollIntoView?.({ block: "nearest" });
+		// Not cancelled by the next render, which the new cursor brings at once.
+		requestAnimationFrame(back);
+	});
 	function choose(node: Point, back = true) {
 		backToRow.current = back;
 		setCursor(node.id);
@@ -371,6 +456,16 @@ function Browser(props: BrowserProps) {
 	function offer(entry: Point): Offer | undefined {
 		const left = leftBehind(model, entry);
 		return left && { session: props.session, conversation: props.source, ...left };
+	}
+	// The summary offered covers what is there now, so it waits for a load under way; a failed one opens nothing.
+	// A jump needs no wait: the server refuses one from an old tip.
+	async function openSession(id: number) {
+		const now = await props.fresh();
+		const entry = now?.points.get(id);
+		if (now && entry) {
+			const left = leftBehind(now, entry);
+			void fork.open(id, left && { session: props.session, conversation: props.source, ...left });
+		}
 	}
 	async function go(entry: Point) {
 		const edit = props.edit;
@@ -557,7 +652,7 @@ function Browser(props: BrowserProps) {
 									forkable={fork.ready}
 									go={go}
 									preview={() => choose(p)}
-									open={() => void fork.open(p.id, offer(p))}
+									open={() => void openSession(p.id)}
 									offers={p.id === 0 || incomplete(p) ? [] : props.offered(p.id)}
 									close={props.onClose}
 									trigger={
@@ -648,8 +743,9 @@ function Browser(props: BrowserProps) {
 					})
 				)}
 			</div>
+			{props.stale ? <ErrorLine text={t("stale", props.stale)} /> : null}
 			{jump.error ? <ErrorLine text={jump.error} /> : null}
-			{selected === undefined ? null : (
+			{selected === undefined || !model.points.has(selected) ? null : (
 				<Preview
 					read={props.read}
 					point={model.points.get(selected)!}
@@ -873,11 +969,13 @@ function LabelRow({
 	const { t } = useMessages(messages);
 	const [label, setLabel] = useState(point.label ?? "");
 	const save = useAction(edit);
+	// Untouched, it saves nothing: the label may have changed elsewhere since.
+	const first = useRef(label);
 	const input = useRef<HTMLInputElement>(null);
 	useLayoutEffect(() => input.current?.focus(), []);
 	async function apply() {
 		const value = label.trim();
-		if (value === (point.label ?? "")) return close();
+		if (value === first.current || value === (point.label ?? "")) return close();
 		const result = await save.run((ctx) => edit.label({ id: point.labelId ?? point.id, label: value }, ctx));
 		if (result.kind !== "done") return;
 		saveLabel(point, value);

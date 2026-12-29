@@ -10,6 +10,7 @@
 
 ### Changed
 
+- The tree opens faster. A long session loads in pages of 1000 entries and several branches at once, and a tree opened before on the same page shows at once while it is brought up to date.
 - New panel layout: search, entry count and refresh on top; view controls below the list, with icons. The panel opens on the full tree.
 - Add a chat outline and a full tree. In the full tree, rows follow time order, each branch has its own column, and the current branch is the leftmost one.
 - Colour entries by who speaks, with a legend. Add "Tips" and "Labeled" switches.
