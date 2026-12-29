@@ -32,7 +32,7 @@ Then send `/tree` in a session.
 
 In the main conversation, send `/tree` by itself, press the branch button in the composer, or choose **Open session tree…** in the command palette. The command opens a sheet instead of sending a prompt to the model.
 
-- Each row starts with its time. The panel opens on the **messages** of the current path. The blue path leads to **Current**. A dot inside a ring marks a branch tip. Label an entry with the pin at the end of its row; clear the label to remove it.
+- Each row starts with its time. The panel opens on the **messages** of the full tree. The blue path leads to **Current**. A dot inside a ring marks a branch tip. Label an entry with the pin at the end of its row; clear the label to remove it.
 - Under each message of the main chat, buttons do **Continue from here** and **Open as a new session** without the tree (they need Configure access).
 - Press an entry for its menu:
   - **Continue from here**. On your prompt, the new path starts before it and its text and mentions wait unsent in the message box. On an answer or a tool step, the path goes on after it; on the last entry of a branch, this returns to that branch.
@@ -40,7 +40,7 @@ In the main conversation, send `/tree` by itself, press the branch button in the
   - **Open as a new session** makes at once a session named **Fork of** this one, in the same project. See [Forking into a new session](#forking-into-a-new-session).
   - **Preview** shows the whole entry in a window of its own.
 - Without Configure access, a press previews the entry.
-- The switch at the bottom right changes between the **chat outline** (only the current path) and the **full tree**. In the full tree, each branch follows the entry it leaves, one column to the right of it. The current branch is always the leftmost one. **Show current** moves to the tip, or its closest entry shown, without changing the view.
+- The switch at the bottom right changes between the **full tree**, which opens first, and the **chat outline** (only the current path). In the full tree, each branch follows the entry it leaves, one column to the right of it. The current branch is always the leftmost one. **Show current** moves to the tip, or its closest entry shown, without changing the view.
 - The icons at the bottom left select **User messages** (person), **Messages** (person and assistant, the default) or **All entries** (with tools). The **Labeled** and **Tips** switches show only those entries, in place of the selected view. **Tips** is there in the full tree only.
 - Colours show who speaks: you, the **assistant**, **other users** and **tool calls**. A legend names them, and the **Current branch**, in every view except your prompts only.
 - Select **All entries** to see tool calls. Each step shows the arguments and results together. Going on from it includes the saved results without rerunning anything. Parallel calls from one assistant message share a single point after the last result. An **Error** is a recorded result; **Incomplete** means the step isn’t safe to go on from.

@@ -166,7 +166,7 @@ function Browser(props: BrowserProps) {
 	const [filter, setFilter] = useState<Filter>("messages");
 	const [search, setSearch] = useState("");
 	// The chat outline is the tree cut down to the path from the start to the current tip.
-	const [mode, setMode] = useState<"outline" | "tree">("outline");
+	const [mode, setMode] = useState<"outline" | "tree">("tree");
 	const view = useMemo(
 		() =>
 			mode === "tree"

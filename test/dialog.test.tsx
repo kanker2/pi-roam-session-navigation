@@ -75,9 +75,12 @@ async function render(t: TestContext, editable: boolean, data = rows, extra: Ent
 	await page.screen.findByText("Research");
 	// Messages, of users and Pi, show at first.
 	assert.ok(page.screen.getByText(data.find((r) => r.id === 8)!.text));
-	// The chat outline opens first and leaves other branches out.
+	// The full tree opens first; the chat outline leaves other branches out.
+	assert.ok(page.screen.getByText("Other branch"));
+	const full = page.screen.getByRole("switch", { name: "Full tree" });
+	await page.user.click(full);
 	assert.equal(page.screen.queryByText("Other branch"), null);
-	await page.user.click(page.screen.getByRole("switch", { name: "Full tree" }));
+	await page.user.click(full);
 	return { ...page, asked, went };
 }
 
