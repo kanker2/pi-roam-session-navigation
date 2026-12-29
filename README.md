@@ -1,10 +1,10 @@
 # Session tree
 
-`/tree` lets you go back to a point in a Pi Roam session, try another path, and return to an earlier one. It switches the session’s **main conversation for everyone**. It does not undo file changes, tool effects, or messages on other branches.
+A Pi Roam plugin. Send `/tree` to go back to any point of a session, try another path, and return to an earlier one. It is Pi's `/tree`, with a panel that also works on a phone.
 
-When you leave a branch, you can bring a [summary of it](#bringing-a-branch-back) with you.
+![The full tree: one answer with three branches, one of which starts with a branch summary](docs/full-tree.png)
 
-This is a fork of [Alexander01998/pi-roam-tree](https://github.com/Alexander01998/pi-roam-tree) with a different panel. See [Credits](#credits).
+It switches the session’s **main conversation for everyone**. It does not undo file changes, tool effects, or messages on other branches.
 
 ## Installation
 
@@ -14,7 +14,17 @@ In Pi Roam 1.10 or later, open **Plugins → Add plugin** and enter `git:github.
 pi-roam plugin install git:github.com/kanker2/pi-roam-session-navigation
 ```
 
-Git on the machine running Pi Roam must have read access to this repository. If you already installed the plugin from a local folder, keep that installation rather than adding a second copy.
+If you already installed the plugin from a local folder, keep that installation rather than adding a second copy.
+
+Then send `/tree` in a session.
+
+## What you get
+
+| Chat outline: only the current path | Entry menu: continue, fork or preview |
+|---|---|
+| ![The chat outline, a single line of prompts and answers that ends at Current](docs/outline.png) | ![The menu of an entry: Continue from here, Open as a new session, Preview](docs/menu.png) |
+| **Bring the branch back:** after you leave a branch, a card offers its [summary](#bringing-a-branch-back). | **On a phone** |
+| ![The chat after a jump, with the question "Want to summarize the branch you come from?" and Yes and No buttons](docs/summary.png) | <img src="docs/phone.png" width="300" alt="The full tree on a phone screen"> |
 
 ## Using the tree
 
@@ -84,14 +94,6 @@ PI_ROAM_BROWSER_TESTS=1 CHROMIUM_BIN=/usr/bin/chromium npm test
 The browser test runs a separate Pi Roam server with a scripted model. Set `PI_TREE_SHOTS` to an existing directory to save desktop and phone screenshots. The harness tests exercise native forks, text preservation, long histories, cancellation, and concurrent sends.
 
 `server.ts` moves a chat into a new session; `worker.ts` serves session-scoped operations; `navigation.ts` and `summary.ts` use Durable transactions and a cancellable model task. `web.tsx` contributes the command, composer controls, and transcript renderer. Since this Roam version exposes completions but no plugin send hook, the exact command is handled by composer-scoped key and send-button listeners. Re-run the browser test when updating Roam’s composer.
-
-> [!NOTE]
-> This plugin including the readme below is 100% vibeslop.
->
-> Human explanation of what this is: It's the /tree feature from Pi, ported to Pi Roam, including a web UI that works on your phone, multiplayer support (untested), and an offer to summarize the branch you leave.
->
-> Screenshot:  
-> <img width="635" height="737" alt="image" src="https://github.com/user-attachments/assets/37cefc50-4cd5-4b5f-a821-f46179bcf7fc" />
 
 ## License
 
