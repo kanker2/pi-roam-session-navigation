@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { it, type TestContext } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
+import { allow, constant, BACKGROUND_CONTEXT as ctx, defineFacet } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { useEffect } from "react";
 import { type Jump, type Row, Tree } from "../contract.ts";
+import { type EntryAction, EntryActions } from "../contract.web.ts";
 import { type Destination, TreeDialog } from "../dialog.tsx";
 import web, { isCommand } from "../web.tsx";
 
@@ -19,7 +21,7 @@ const rows: Row[] = [
 	{ id: 8, role: "answer", text: "The finding" },
 	{ id: 9, role: "answer", text: "Other branch", label: "Return here" },
 ];
-async function render(t: TestContext, editable: boolean, data = rows) {
+async function render(t: TestContext, editable: boolean, data = rows, extra: EntryAction[] = []) {
 	const asked: Jump[] = [];
 	const went: Destination[] = [];
 	const page = await pageStandIns(
@@ -40,6 +42,7 @@ async function render(t: TestContext, editable: boolean, data = rows) {
 									data.filter((r) => (conversation === source ? r.id < 9 : r.id === 9)),
 								preview: async ({ id }) => data.find((r) => r.id === id)!.text,
 								label: async () => null,
+								branch: async () => ({ conversation: side, tip: 9 }),
 								export: async () => ({ entries: [] }),
 								fill: async () => ({ conversation: side }),
 								discard: async () => null,
@@ -60,7 +63,10 @@ async function render(t: TestContext, editable: boolean, data = rows) {
 				},
 			],
 			builtIns: ["things", "transcript", "mentions", "preferences", "commands"],
-			facets: [{ name: "session.tree", facet: web }],
+			facets: [
+				{ name: "session.tree", facet: web },
+				{ name: "test.actions", facet: defineFacet((_host, self) => self.contribute(EntryActions, extra)) },
+			],
 		},
 		ctx,
 	);
@@ -116,6 +122,32 @@ it("offers the three actions on a prompt in the prompts view, and after its answ
 		went.map((to) => to.offer?.after),
 		[3, 3],
 	);
+});
+
+it("shows another plugin's action, and a menu without Configure only where it offers one", async (t) => {
+	const ran: number[] = [];
+	const action: EntryAction = {
+		id: "test",
+		source: ({ report }) => {
+			useEffect(() => {
+				report((entry) =>
+					entry === 3 ? { title: "Act here", icon: () => null, run: () => ran.push(entry) } : null,
+				);
+				return () => report(undefined);
+			}, [report]);
+			return null;
+		},
+	};
+	const page = await render(t, false, rows, [action]);
+	const { user, screen } = page;
+	await user.click(screen.getByText("Common answer"));
+	await screen.findByRole("menu");
+	assert.deepEqual(items(page), ["Act here", "Preview"]);
+	await user.click(screen.getByRole("menuitem", { name: "Act here" }));
+	assert.deepEqual(ran, [3]);
+	await user.click(screen.getByText("Question"));
+	assert.ok(await screen.findByRole("dialog"));
+	assert.equal(screen.queryByRole("menu"), null);
 });
 
 it("shows a whole entry in a window of its own", async (t) => {

@@ -38,7 +38,7 @@ export const messages = plugin.messages({
 		result: "Tool result",
 		failed: "Error",
 		unpaired: "Incomplete",
-		incomplete: "This step is missing a call or result. Refresh the tree or choose a different point.",
+		incomplete: "This step has a tool call without a result. Choose a different point.",
 		context: "Context",
 		system: "System",
 		other: "Activity",

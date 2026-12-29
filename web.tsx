@@ -27,6 +27,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { BranchSummary, Moved } from "./contract.ts";
+import { EntryActions } from "./contract.web.ts";
 import { TreeDialog } from "./dialog.tsx";
 import { messages } from "./messages.ts";
 import { OfferCard, Offered, Pending, part, segments } from "./offer.tsx";
@@ -37,7 +38,8 @@ const openTree: Command = { id: web.id("open"), title: messages.message("command
 type Place = { session: SessionId; conversation: ConversationKey };
 const Showing = web.pageSlot<Place | undefined>("showing", { initial: undefined });
 
-export default defineFacet((_host, self) => {
+export default defineFacet((host, self) => {
+	host.serve(EntryActions, { compose: (table) => table.flatMap(({ value }) => value) });
 	self.contribute(Translations, messages.translations);
 	command(self, openTree);
 	composerPart(self, { slot: "controls", part: web.id("button"), component: TreeButton });

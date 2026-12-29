@@ -5,7 +5,19 @@ import { HarnessPlugins, SessionHarness } from "@earendil-works/pi-roam/v1/worke
 import { Tree } from "./contract.ts";
 import { copyFolder } from "./files.ts";
 import { messages } from "./messages.ts";
-import { branches, copy, fill, label, navigate, note, page, preview, refused, summarizeBranch } from "./navigation.ts";
+import {
+	branch,
+	branches,
+	copy,
+	fill,
+	label,
+	navigate,
+	note,
+	page,
+	preview,
+	refused,
+	summarizeBranch,
+} from "./navigation.ts";
 import { sessionTreePlugin as plugin } from "./plugin.ts";
 import { SummaryTask } from "./summary.ts";
 
@@ -16,7 +28,7 @@ export default defineFacet((host, self) => {
 	let jumping = false;
 	host.serve(
 		Tree,
-		(_params, _principal, _admitted, object) => {
+		(_params, principal, _admitted, object) => {
 			const current = object.registry(SessionHarness);
 			const open = async (ctx: Context) => (await until(current, (h) => h !== undefined && !h.closing, ctx))!;
 			// Where this session's own chat works.
@@ -26,7 +38,16 @@ export default defineFacet((host, self) => {
 				const env: ExecutionEnv | undefined = location && (await h.env(location, ctx));
 				return { location, env };
 			};
+			const author =
+				principal.kind === "person"
+					? { kind: "person" as const, person: principal.person, name: principal.name }
+					: undefined;
 			return {
+				branch: async ({ at, turns }, ctx) => {
+					const h = await open(ctx);
+					await h.ready(ctx);
+					return branch(h.durable, at, turns, author, ctx);
+				},
 				summarize: async (ask, ctx) => summarizeBranch((await open(ctx)).durable, ask, ctx),
 				note: async ({ conversation, from, text }, ctx) =>
 					note((await open(ctx)).durable, conversationId(conversation), from, text, ctx),

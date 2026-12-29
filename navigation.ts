@@ -1,7 +1,8 @@
 import { type Context, epochNow, invalid } from "@earendil-works/pi-roam/v1";
-import { conversationId, conversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { conversationId, conversationKey, type InputAuthor, inputDraft } from "@earendil-works/pi-roam/v1/harness";
 import {
 	AgentDoc,
+	type AssistantMessage,
 	type ConversationId,
 	type Cursor,
 	configure,
@@ -226,6 +227,49 @@ export async function navigate(harness: Harness, ask: Jump, stillMain: () => boo
 		if (agent.model)
 			await configure(tx, fork.id, { model: { ...agent.model }, thinkingLevel: agent.thinkingLevel ?? null });
 		return result(fork.id);
+	}, ctx);
+}
+
+// Text only, and no usage: thinking and tool calls belong to the model that made them, and the context estimate would
+// read the usage of another conversation.
+function textOnly(reply: unknown): AssistantMessage {
+	const m = reply as AssistantMessage | undefined;
+	const content =
+		m?.role === "assistant" && Array.isArray(m.content) ? m.content.filter((p) => p.type === "text") : [];
+	if (!content.some((p) => p.text.trim())) throw invalid("args", "Session tree: a reply has no text");
+	const { api, provider, model, timestamp } = m!;
+	const cost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 };
+	const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost };
+	return { role: "assistant", content, api, provider, model, timestamp, stopReason: "stop", usage };
+}
+
+/** A new branch that leaves after entry `at` (a prompt too) with these turns. One commit: all of it or nothing. */
+export async function branch(
+	harness: Harness,
+	at: number,
+	turns: readonly { question: string; reply?: unknown }[],
+	author: InputAuthor | undefined,
+	ctx: Context,
+) {
+	if (!turns.length) throw invalid("args", "Session tree: a branch needs a question and its reply");
+	return harness.commit(async (tx) => {
+		const selected = await point(tx, at);
+		const base = await safeBase(tx, selected, false);
+		if (!base) throw refused("incomplete");
+		const agent = await tx.doc(AgentDoc, selected.conversationId);
+		const fork = await tx.forkConversation(base.conversationId, base.id, { ownership: { kind: "ownerless" } });
+		if (agent.model)
+			await configure(tx, fork.id, { model: { ...agent.model }, thinkingLevel: agent.thinkingLevel ?? null });
+		let tip = base.id;
+		for (const { question, reply } of turns) {
+			const asked = author && inputDraft(author, question, []);
+			await tx.appendEntry(fork.id, {
+				...(asked ? asked.entry : { kind: "pi.user" }),
+				model: [{ role: "user", content: asked?.content ?? question, timestamp: epochNow() }],
+			});
+			tip = (await tx.appendEntry(fork.id, { kind: "pi.assistant", model: [textOnly(reply)] })).id;
+		}
+		return { conversation: conversationKey(fork.id), tip };
 	}, ctx);
 }
 

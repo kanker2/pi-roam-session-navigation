@@ -1,5 +1,9 @@
 ## [Unreleased]
 
+### Added
+
+- Other plugins can add actions to the menu of an entry (`EntryActions` in `./contract.web`), and add a branch of questions and replies (`Tree.branch`).
+
 ### Changed
 
 - New panel layout: search, entry count and refresh on top; view controls below the list, with icons. The panel opens on the current path.

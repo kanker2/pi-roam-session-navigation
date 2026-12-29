@@ -23,12 +23,16 @@ import {
 	useMe,
 	useMessages,
 	usePopup,
+	useRegistry,
 } from "@earendil-works/pi-roam/v1/web";
 import {
 	cloneElement,
+	type Dispatch,
 	type KeyboardEvent,
 	type ReactElement,
 	type ReactNode,
+	type SetStateAction,
+	useCallback,
 	useEffect,
 	useLayoutEffect,
 	useMemo,
@@ -36,6 +40,7 @@ import {
 	useState,
 } from "react";
 import { type Draft, LABEL_MAX, Tree } from "./contract.ts";
+import { type EntryAction, EntryActions, type EntryOffer, type EntrySourceProps } from "./contract.web.ts";
 import { useFork } from "./fork.ts";
 import { messages } from "./messages.ts";
 import styles from "./tree.module.css";
@@ -76,7 +81,31 @@ export function TreeDialog(props: Props) {
 	return <Loaded {...props} read={hold.held.can.read} edit={hold.held.can.configure} />;
 }
 
+type Offers = ReadonlyMap<string, (entry: number) => EntryOffer | null>;
+const NO_ACTIONS: readonly EntryAction[] = [];
+
+// One mounted source of other plugins' menu items.
+function Source({
+	action: { id, source: Component },
+	set,
+	...where
+}: Omit<EntrySourceProps, "report"> & { action: EntryAction; set: Dispatch<SetStateAction<Offers>> }) {
+	const report = useCallback<EntrySourceProps["report"]>(
+		(offer) =>
+			set((all) => {
+				const next = new Map(all);
+				if (offer) next.set(id, offer);
+				else next.delete(id);
+				return next;
+			}),
+		[id, set],
+	);
+	return <Component {...where} report={report} />;
+}
+
 function Loaded(props: Ready) {
+	const actions = useRegistry(EntryActions) ?? NO_ACTIONS;
+	const [offers, setOffers] = useState<Offers>(new Map());
 	const { source, read } = props;
 	const { t } = useMessages(messages);
 	const [version, refresh] = useState(0);
@@ -111,10 +140,23 @@ function Loaded(props: Ready) {
 		points.set(point.id, { ...point, label });
 		setModel({ ...model!, points });
 	}
-	return <Browser {...props} model={model} reload={reload} saveLabel={saveLabel} />;
+	const offered = (entry: number) => actions.flatMap(({ id }) => offers.get(id)?.(entry) ?? []);
+	return (
+		<>
+			{actions.map((action) => (
+				<Source key={action.id} action={action} set={setOffers} session={props.session} conversation={source} />
+			))}
+			<Browser {...props} model={model} reload={reload} saveLabel={saveLabel} offered={offered} />
+		</>
+	);
 }
 
-type BrowserProps = Ready & { model: Model; reload: () => void; saveLabel: (point: Point, label: string) => void };
+type BrowserProps = Ready & {
+	model: Model;
+	reload: () => void;
+	saveLabel: (point: Point, label: string) => void;
+	offered: (entry: number) => EntryOffer[];
+};
 
 function Browser(props: BrowserProps) {
 	const { model, reload } = props;
@@ -370,6 +412,8 @@ function Browser(props: BrowserProps) {
 									go={go}
 									preview={() => choose(p)}
 									open={() => void fork.open(p.id, offer(p))}
+									offers={p.id === 0 || incomplete(p) ? [] : props.offered(p.id)}
+									close={props.onClose}
 									trigger={
 										<button
 											type="button"
@@ -524,6 +568,8 @@ function EntryMenu({
 	go,
 	preview,
 	open,
+	offers,
+	close,
 	trigger,
 }: {
 	model: Model;
@@ -535,12 +581,14 @@ function EntryMenu({
 	go: (entry: Point) => void;
 	preview: () => void;
 	open: () => void;
+	offers: EntryOffer[];
+	close: () => void;
 	trigger: ReactElement<{ onClick?: () => void }>;
 }) {
 	const { t } = useMessages(messages);
 	const popup = usePopup();
 	const start = point.id === 0;
-	if (!edit) return cloneElement(trigger, start ? {} : { onClick: preview });
+	if (!edit && !offers.length) return cloneElement(trigger, start ? {} : { onClick: preview });
 	const prompt = point.role === "user";
 	const end = prompt && users ? turnEnd(model, point) : undefined;
 	const item = (label: string, icon: ReactNode, act: () => void, off = false) => (
@@ -554,13 +602,21 @@ function EntryMenu({
 			<Menu.Portal>
 				<Menu.Positioner align="end" sideOffset={2}>
 					<Menu.Popup>
-						{!incomplete(point) && (prompt || point.id !== model.tip)
+						{edit && !incomplete(point) && (prompt || point.id !== model.tip)
 							? item(t("continueHere"), prompt ? <EditIcon /> : <CallSplitIcon />, () => go(point))
 							: null}
-						{end && end !== point && end.id !== model.tip && !incomplete(end)
+						{edit && end && end !== point && end.id !== model.tip && !incomplete(end)
 							? item(t("afterAnswer"), <CallSplitIcon />, () => go(end))
 							: null}
-						{!start && !incomplete(point) ? item(t("openSession"), <OpenInNewIcon />, open, !forkable) : null}
+						{edit && !start && !incomplete(point)
+							? item(t("openSession"), <OpenInNewIcon />, open, !forkable)
+							: null}
+						{offers.map(({ title, icon: Icon, run }) =>
+							item(title, <Icon />, () => {
+								close();
+								run();
+							}),
+						)}
 						{start ? null : item(t("preview"), <SearchIcon />, preview)}
 					</Menu.Popup>
 				</Menu.Positioner>

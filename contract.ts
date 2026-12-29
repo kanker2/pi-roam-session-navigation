@@ -47,7 +47,7 @@ export type Jump = Static<typeof Jump>;
 const Draft = obj({ text: str(), mentions: arr(PlacedMention) });
 export type Draft = Static<typeof Draft>;
 export const Tree = plugin.remote("tree", {
-	version: 8,
+	version: 9,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
@@ -57,6 +57,14 @@ export const Tree = plugin.remote("tree", {
 		preview: method(obj({ id: Entry }), str()),
 		label: method(obj({ id: Entry, label: Label })),
 		jump: method(Jump, obj({ conversation: ConversationKey, draft: opt(Draft) })),
+		/**
+		 * A branch that leaves after entry `at` and holds these questions and replies. The main conversation stays. Of a
+		 * reply (an assistant message) only the text is kept.
+		 */
+		branch: method(
+			obj({ at: Entry, turns: arr(obj({ question: str({ min: 1 }), reply: unknown() })) }),
+			obj({ conversation: ConversationKey, tip: Entry }),
+		),
 		/** The chat up to entry `id` and the folder of `conversation`, for `fill` in another session. */
 		export: method(
 			obj({ conversation: ConversationKey, id: Entry }),
@@ -73,7 +81,7 @@ export const Tree = plugin.remote("tree", {
 	},
 	ticks: {
 		read: { gives: ["branches", "page", "preview"] },
-		configure: { gives: ["label", "jump", "export", "fill", "discard", "summarize", "note"] },
+		configure: { gives: ["label", "jump", "branch", "export", "fill", "discard", "summarize", "note"] },
 	},
 });
 

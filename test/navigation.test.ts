@@ -20,7 +20,7 @@ import {
 } from "@earendil-works/pi-roam/v1/worker";
 import { BranchSummary } from "../contract.ts";
 import { copyFolder } from "../files.ts";
-import { branches, copy, fill, label, navigate, note, page, preview, summarizeBranch } from "../navigation.ts";
+import { branch, branches, copy, fill, label, navigate, note, page, preview, summarizeBranch } from "../navigation.ts";
 import { SummaryTask } from "../summary.ts";
 
 const now = 1234;
@@ -327,4 +327,45 @@ it("copies the folder as it is now into a repository of its own, also from a lin
 	await mkdir(failed);
 	assert.ok(await copyFolder(env, join(base, "missing"), failed, ctx));
 	assert.equal(existsSync(failed), false);
+});
+
+it("adds a branch of questions and replies after an entry, without its usage and all or nothing", async (t) => {
+	const { h, root } = await setup(t, async () => message(""));
+	const asked = await user(root, "Question");
+	await assistant(root, "Answer");
+	const author = { kind: "person" as const, person: "p" as never, name: "Ann" };
+	const reply = {
+		...message("Side reply"),
+		content: [{ type: "thinking", thinking: "x" }, ...message("Side reply").content],
+	};
+	const made = await branch(h, asked.id, [{ question: "Side question", reply }], author, ctx);
+	const rowsOf = await page(h, conversationId(made.conversation), asked.id, made.tip, ctx);
+	assert.deepEqual(
+		rowsOf.map((r) => [r.role, r.text, r.byName]),
+		[
+			["user", "Side question", "Ann"],
+			["answer", "Side reply", undefined],
+		],
+	);
+	const tip = await h.commit((tx) => tx.entry(made.tip as never), ctx);
+	const kept = tip!.model![0] as AssistantMessage;
+	assert.equal(kept.usage.totalTokens, 0);
+	assert.deepEqual(
+		kept.content.map((p) => p.type),
+		["text"],
+	);
+	const before = (await branches(h, ctx)).length;
+	await assert.rejects(
+		branch(
+			h,
+			asked.id,
+			[
+				{ question: "q", reply },
+				{ question: "q", reply: {} },
+			],
+			author,
+			ctx,
+		),
+	);
+	assert.equal((await branches(h, ctx)).length, before);
 });
