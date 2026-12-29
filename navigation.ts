@@ -4,6 +4,7 @@ import {
 	AgentDoc,
 	type AssistantMessage,
 	type ConversationId,
+	type ConversationRecord,
 	type Cursor,
 	configure,
 	defineDoc,
@@ -96,6 +97,80 @@ export async function observeLabels(
 ) {
 	await harness.commit(async (tx) => void (await tx.doc(Labels)), ctx);
 	return harness.observeDoc(Labels, observer, ctx);
+}
+
+/** Follows where the branches leave (`TreeForks`). It reads no entry, and works only when a commit adds one. */
+export async function observeForks(harness: Harness, observer: Observer<Readonly<{ forks: number[] }>>, ctx: Context) {
+	// `tip`: the newest entry of the conversation's own, 0 while it has none.
+	const known = new Map<ConversationId, { record: ConversationRecord; tip: number }>();
+	const keep = (record: ConversationRecord, tip = 0) => {
+		const at = known.get(record.id);
+		if (at) at.tip = Math.max(at.tip, tip);
+		else known.set(record.id, { record, tip });
+		return !at;
+	};
+	let value: { forks: number[] } | undefined;
+	// Attached before the first read, so no commit is missed; both only ever add. The read holds the commit line, so an
+	// entry of a conversation not known yet is one it is about to find.
+	const commits = harness.observeCommits({
+		advance: ({ changes }, context) => {
+			let changed = false;
+			// The changes of a commit have no order: a new conversation before its entries.
+			for (const change of changes) if (change.type === "conversation") changed = keep(change.value) || changed;
+			for (const change of changes) {
+				if (change.type !== "entry") continue;
+				const at = known.get(change.value.conversationId);
+				if (at && change.value.id > at.tip) {
+					at.tip = change.value.id;
+					changed = true;
+				}
+			}
+			if (!changed || !value) return;
+			const forks = forksOf(known);
+			if (forks.join() === value.forks.join()) return;
+			value = { forks };
+			observer.advance({ kind: "value", value, ops: [["r", value]], retired: false }, context);
+		},
+		end: (end) => observer.end(end),
+	});
+	try {
+		await harness.commit(async (tx) => {
+			let cursor: Cursor | undefined;
+			do {
+				const page = await tx.scanConversations({}, 128, cursor);
+				for (const c of page.items) {
+					const latest = (await tx.latestEntryId(c.id)) ?? 0;
+					keep(c, latest > (c.parent?.at ?? 0) ? latest : 0);
+				}
+				cursor = page.next;
+			} while (cursor);
+		}, ctx);
+	} catch (error) {
+		commits.detach();
+		throw error;
+	}
+	value = { forks: forksOf(known) };
+	return { value, detach: () => commits.detach() };
+}
+
+function forksOf(known: ReadonlyMap<ConversationId, { record: ConversationRecord; tip: number }>) {
+	const ways = new Map<number, number>();
+	for (const { record, tip } of known.values()) {
+		if (record.owner || !tip) continue;
+		const base: number = record.parent?.at ?? 0;
+		let count = ways.get(base);
+		if (count === undefined) {
+			// The original goes on: the conversation that owns entry `base` has a later one.
+			let from = record.parent && known.get(record.parent.conversationId);
+			while (from?.record.parent && base <= from.record.parent.at)
+				from = known.get(from.record.parent.conversationId);
+			// An entry of a conversation the tree doesn't list is no point of the tree.
+			if (from?.record.owner) continue;
+			count = from && from.tip > base ? 1 : 0;
+		}
+		ways.set(base, count + 1);
+	}
+	return [...ways].flatMap(([base, count]) => (count > 1 ? [base] : [])).sort((a, b) => a - b);
 }
 
 export function label(harness: Harness, id: number, value: string, ctx: Context) {

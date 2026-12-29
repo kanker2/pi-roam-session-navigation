@@ -99,6 +99,20 @@ export const TreeLabels = plugin.remote("labels", {
 });
 
 /**
+ * The entries after which a session goes on in more than one way, live, for other plugins to read: two branches leave
+ * from there, or a branch leaves and the original goes on. Raw entry ids, ascending; 0 is the start of the session. Only
+ * what the tree lists counts, so no subagent's conversation and no branch without an entry of its own.
+ */
+export const TreeForks = plugin.remote("forks-at", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	state: { forks: arr(Point) },
+	ticks: { read: { gives: ["forks"] } },
+});
+
+/**
  * The server's part of "Open as a new session": it carries the chat from one session's worker to the other's, as the
  * person. Through the browser it could not: a browser's message to the server stops at 1 MiB.
  */

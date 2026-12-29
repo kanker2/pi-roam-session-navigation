@@ -28,6 +28,7 @@ import {
 	label,
 	navigate,
 	note,
+	observeForks,
 	observeLabels,
 	page,
 	preview,
@@ -384,4 +385,66 @@ it("adds a branch of questions and replies after an entry, without its usage and
 		),
 	);
 	assert.equal((await branches(h, ctx)).length, before);
+});
+
+it("follows the entries where the session goes on in more than one way", async (t) => {
+	const { h, root } = await setup(t, async () => message("Unused"));
+	let live: readonly number[] = [];
+	const seen: (readonly number[])[] = [];
+	const watched = await observeForks(
+		h,
+		{
+			advance: (call) => {
+				if (call.kind !== "value") return;
+				live = call.value.forks;
+				seen.push(live);
+			},
+			end() {},
+		},
+		ctx,
+	);
+	t.after(() => watched.detach());
+	assert.deepEqual(watched.value.forks, []);
+	const options = { ownership: { kind: "ownerless" as const } };
+	await user(root, "first");
+	const a = await assistant(root, "answer");
+	await user(root, "second");
+	const b = await assistant(root, "later");
+	// A branch without an entry of its own is not one; neither is a subagent's.
+	const one = await root.fork(a.id, options, ctx);
+	await h.commit(async (tx) => {
+		const taskId = await tx.createTask(
+			SummaryTask,
+			{ after: 0, through: a.id },
+			{ conversationId: root.id, ownership: { kind: "conversation" } },
+		);
+		const sub = await tx.forkConversation(root.id, a.id, { ownership: { kind: "task", taskId } });
+		await tx.appendEntry(sub.id, { kind: "note" });
+	}, ctx);
+	assert.deepEqual(seen, []);
+	const inOne = await assistant(one, "from the middle");
+	assert.deepEqual(live, [a.id]);
+	// Two branches at one entry count once; more of one branch changes nothing.
+	await assistant(await root.fork(a.id, options, ctx), "another");
+	await assistant(one, "more");
+	assert.deepEqual(seen, [[a.id]]);
+	// At the tip, a fork only once the original goes on.
+	const tail = await root.fork(b.id, options, ctx);
+	await assistant(tail, "after the tip");
+	assert.deepEqual(live, [a.id]);
+	await user(root, "third");
+	assert.deepEqual(live, [a.id, b.id]);
+	// Inside a branch, at an entry of its own and at an inherited one.
+	await assistant(await one.fork(inOne.id, options, ctx), "nested");
+	assert.deepEqual(live, [a.id, b.id, inOne.id]);
+	const early = (await root.entries({ order: "ascending" }, 1, undefined, ctx)).items[0]!;
+	await assistant(await one.fork(early.id, options, ctx), "inherited");
+	assert.deepEqual(live, [early.id, a.id, b.id, inOne.id]);
+	// From the start.
+	await assistant(await h.createConversation(options, ctx), "anew");
+	assert.deepEqual(live, [0, early.id, a.id, b.id, inOne.id]);
+	// What a later reader gets at once is the same.
+	const again = await observeForks(h, { advance() {}, end() {} }, ctx);
+	assert.deepEqual(again.value.forks, live);
+	again.detach();
 });
