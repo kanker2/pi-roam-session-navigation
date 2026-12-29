@@ -85,6 +85,11 @@ it(
 		await b.type(field, "Research question");
 		await b.enter();
 		await b.wait(has("Verbatim research product."));
+		// Both prompts and the answers have the buttons; the newest answer has nothing to go on to.
+		const under = (what: string) =>
+			`document.querySelectorAll('[data-tree-actions="${what}"] button[aria-label="Continue from here"]').length`;
+		await b.wait(`${under("prompt")}===2 && ${under("answer")}===1`);
+		await shot("chat");
 		await b.type(field, "/tree");
 		await b.wait(`document.querySelector('[data-suggestion="tree"]')`);
 		await b.enter();
@@ -221,5 +226,10 @@ it(
 		await b.wait(has("Fork of Test tree"));
 		await b.wait(`document.querySelector('${launcher}')`);
 		assert.equal(await b.evaluate(`document.body.innerText.split("Fork of Test tree").length`), 2);
+		// The buttons under a message: only messages have them, and they work without the tree.
+		const buttons = `document.querySelectorAll('[data-tree-actions="prompt"] button[aria-label="Continue from here"]')`;
+		await b.wait(`${buttons}.length===1`);
+		await b.evaluate(`${buttons}[0].click()`);
+		await b.wait(`document.querySelector('${field}')?.innerText.trim()==='Original prompt'`);
 	},
 );

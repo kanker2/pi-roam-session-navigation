@@ -2,6 +2,7 @@
 
 ### Added
 
+- **Continue from here** and **Open as a new session** buttons under the messages of the chat.
 - Other plugins can add actions to the menu of an entry (`EntryActions` in `./contract.web`), and add a branch of questions and replies (`Tree.branch`).
 
 ### Changed

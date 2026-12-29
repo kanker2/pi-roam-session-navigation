@@ -648,3 +648,17 @@ div:has(> .browser) {
 	flex: 1;
 	min-width: 12rem;
 }
+
+/* Buttons under the messages of the chat (message-buttons.tsx). */
+.underPrompt {
+	display: flex;
+	justify-content: flex-end;
+	opacity: 0.6;
+}
+.underPrompt:hover,
+.underPrompt:focus-within {
+	opacity: 1;
+}
+.underAnswer {
+	display: contents;
+}

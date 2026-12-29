@@ -45,13 +45,14 @@ import { useFork } from "./fork.ts";
 import { messages } from "./messages.ts";
 import styles from "./tree.module.css";
 import {
-	departure,
 	type Editor,
 	type Extra,
 	extras,
 	type Filter,
 	filters,
+	incomplete,
 	type Line,
+	leftBehind,
 	lines,
 	loadTree,
 	type Model,
@@ -255,11 +256,8 @@ function Browser(props: BrowserProps) {
 	const jump = useAction(props.edit);
 	// What is left behind by going on from `entry`; nothing where the path only grows.
 	function offer(entry: Point): Offer | undefined {
-		const before = entry.role === "user" ? model.points.get(entry.parent)! : entry;
-		const { common, count } = departure(model, before);
-		// Editing the unanswered prompt at the end leaves nothing but itself.
-		if (count <= (entry.role === "user" && entry.id === model.tip ? 1 : 0)) return;
-		return { session: props.session, conversation: props.source, after: common, through: model.tip };
+		const left = leftBehind(model, entry);
+		return left && { session: props.session, conversation: props.source, ...left };
 	}
 	async function go(entry: Point) {
 		const edit = props.edit;
@@ -652,9 +650,6 @@ function Graph({ line: { lane, up, down, link, activeUp, activeDown } }: { line:
 	);
 }
 
-function incomplete(point: Point) {
-	return (point.role === "tool" || point.role === "result") && !point.includes;
-}
 // A prompt without a recorded author counts as the viewer's own.
 function useTone() {
 	const me = useMe();

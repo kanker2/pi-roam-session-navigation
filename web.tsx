@@ -29,6 +29,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { BranchSummary, Moved } from "./contract.ts";
 import { EntryActions } from "./contract.web.ts";
 import { TreeDialog } from "./dialog.tsx";
+import { MessageButtons } from "./message-buttons.tsx";
 import { messages } from "./messages.ts";
 import { OfferCard, Offered, Pending, part, segments } from "./offer.tsx";
 import styles from "./tree.module.css";
@@ -159,6 +160,7 @@ function Launcher({ session, conversation }: Place) {
 	}, [actions, send, queue, other, show]);
 	return (
 		<span ref={ref} className={styles.launch}>
+			<MessageButtons session={session} conversation={conversation} />
 			<IconButton aria-label={t("title")} hierarchy="tertiary" title={`${t("title")} (/tree)`} onClick={show}>
 				<CallSplitIcon />
 			</IconButton>

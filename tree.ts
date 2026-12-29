@@ -239,3 +239,17 @@ export function lines(model: Model, filter: Filter | Filter[], search: string, f
 	}
 	return result;
 }
+
+/** What going on from `entry` leaves behind, to offer its summary; nothing where the path only grows. */
+export function leftBehind(model: Model, entry: Point) {
+	const before = entry.role === "user" ? model.points.get(entry.parent)! : entry;
+	const { common, count } = departure(model, before);
+	// Editing the unanswered prompt at the end leaves nothing but itself.
+	if (count <= (entry.role === "user" && entry.id === model.tip ? 1 : 0)) return;
+	return { after: common, through: model.tip };
+}
+
+/** A tool call or result that isn't paired with the other: nothing can go on from it. */
+export function incomplete(point: Point) {
+	return (point.role === "tool" || point.role === "result") && !point.includes;
+}
