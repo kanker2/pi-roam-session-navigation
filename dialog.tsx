@@ -66,12 +66,12 @@ import {
 	lines,
 	loadTree,
 	type Model,
+	markConversation,
 	matches,
 	type Point,
 	placeMarks,
 	pointOf,
 	type Reader,
-	rowConversation,
 	type Switch,
 	turnEnd,
 } from "./tree.ts";
@@ -201,25 +201,19 @@ type BrowserProps = Ready & {
 	markSets: MarkSets;
 };
 
-type Placed = { mark: EntryMark; kind: string; tipsOnly?: boolean | undefined };
-
 function Browser(props: BrowserProps) {
 	const { reload, markSets } = props;
 	// The model with the marks on the points that stand for their entries.
 	const [model, marks] = useMemo(() => {
-		const marks = new Map<number, Placed[]>();
+		const marks = new Map<number, EntryMark[]>();
 		const marked = new Map<string, Set<number>>();
 		for (const [kind, set] of markSets)
 			for (const mark of set.marks) {
 				const id = pointOf(props.model, mark.entry)?.id;
 				if (id === undefined) continue;
-				marks.set(id, [...(marks.get(id) ?? []), { mark, kind, tipsOnly: set.tipsOnly }]);
-				if (!set.tipsOnly) marked.set(kind, (marked.get(kind) ?? new Set()).add(id));
+				marks.set(id, [...(marks.get(id) ?? []), mark]);
+				marked.set(kind, (marked.get(kind) ?? new Set()).add(id));
 			}
-		// A tips-only kind's switch shows the tips that carry it, not the entries it was put on.
-		const placed = placeMarks(props.model, marks, new Set(), (id) => !props.model.hidden.has(id));
-		for (const [id, own] of placed)
-			for (const { kind, tipsOnly } of own) if (tipsOnly) marked.set(kind, (marked.get(kind) ?? new Set()).add(id));
 		return [{ ...props.model, marked }, marks] as const;
 	}, [props.model, markSets]);
 	const { t } = useMessages(messages);
@@ -261,7 +255,8 @@ function Browser(props: BrowserProps) {
 		while (near && !shown.has(near.id)) near = near.id ? model.points.get(near.parent) : undefined;
 		return near && shown.get(near.id);
 	}
-	const shownMarks = placeMarks(view, marks, new Set([...ends, ...model.tips]), (id) => shown.has(id));
+	// From the whole model: the outline shows a mark of another branch where that one leaves.
+	const shownMarks = placeMarks(model, marks, (id) => shown.has(id));
 	// A kind of mark that went away takes its switch with it.
 	useEffect(() => {
 		setOnly((on) => {
@@ -537,7 +532,7 @@ function Browser(props: BrowserProps) {
 									? null
 									: [...markSets].map(([kind, { title, icon: Icon, open, marks }]) => {
 											// In the order reported.
-											const on = new Set([...(shownMarks.get(p.id) ?? [])].map((m) => m.mark));
+											const on = new Set(shownMarks.get(p.id));
 											const own = marks.filter((mark) => on.has(mark));
 											if (!own.length) return null;
 											const name = `${title} (${own.length}): ${own.map((m) => m.text).join(", ")}`;
@@ -550,9 +545,7 @@ function Browser(props: BrowserProps) {
 													aria-label={name}
 													disabled={!open}
 													onClick={() => {
-														const conversation = rowConversation(model, props.source, p.id, (id) =>
-															shown.has(id),
-														);
+														const conversation = markConversation(model, props.source, own[0]!.entry);
 														props.onClose();
 														open?.({ conversation, marks: own });
 													}}

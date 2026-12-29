@@ -269,46 +269,19 @@ export function pointOf(model: Model, id: number) {
 	return [...model.points.values()].find((p) => p.includes?.includes(id));
 }
 
-/**
- * The conversation of the branch a row stands for: the current tip's first, then that of a tip that is the row's entry
- * or hidden below it, then the one that owns its entry.
- */
-export function rowConversation(model: Model, source: ConversationKey, row: number, shown: (id: number) => boolean) {
-	// The start point is its own parent: stop there.
-	const stands = (tip: number) => {
-		let id = tip;
-		while (id && !shown(id)) id = model.points.get(id)!.parent;
-		return id === row;
-	};
-	if (stands(model.tip)) return source;
-	// An entry other branches follow has no hidden tip of its own to speak for.
-	const tip = model.tips.has(row) ? row : [...model.tips].find(stands);
-	const branch = model.points.get(tip ?? row)!.branch;
-	return (branch ?? source) as ConversationKey;
+/** A conversation whose path contains `entry`: the source on the current path, else the one that owns the entry. */
+export function markConversation(model: Model, source: ConversationKey, entry: number) {
+	return model.active.has(entry) ? source : (model.points.get(entry)!.branch as ConversationKey);
 }
 
-/**
- * What each row shows: the marks of its own entry and, on the row of a branch's tip, those of every entry that leads to
- * it. `ends` are the rows that stand for a tip; `shown` says which entries have a row.
- */
-export function placeMarks<T extends { tipsOnly?: boolean | undefined }>(
-	model: Model,
-	marks: ReadonlyMap<number, T[]>,
-	ends: ReadonlySet<number>,
-	shown: (id: number) => boolean,
-) {
-	const rows = new Map<number, Set<T>>();
-	const put = (row: number, mark: T) => rows.set(row, (rows.get(row) ?? new Set()).add(mark));
-	// The tips below put a tips-only mark where it belongs: also on its own entry, where that is a tip.
-	for (const [id, own] of marks) if (shown(id)) for (const mark of own) if (!mark.tipsOnly) put(id, mark);
-	// The start point is its own parent: stop there.
-	const up = (id: number) => (id ? model.points.get(id)?.parent : undefined);
-	for (const tip of new Set([...model.tips, ...ends])) {
-		let row: number | undefined = tip;
-		while (row !== undefined && !shown(row)) row = up(row);
-		if (row === undefined) continue;
-		for (let id: number | undefined = tip; id !== undefined; id = up(id))
-			for (const mark of marks.get(id) ?? []) put(row, mark);
+/** What each row shows: the marks of its own entry, and of those above which `shown` has no row in between. */
+export function placeMarks<T>(model: Model, marks: ReadonlyMap<number, T[]>, shown: (id: number) => boolean) {
+	const rows = new Map<number, T[]>();
+	for (const [id, own] of marks) {
+		let row: number | undefined = id;
+		// The start point is its own parent: stop there.
+		while (row !== undefined && !shown(row)) row = row ? model.points.get(row)?.parent : undefined;
+		if (row !== undefined) rows.set(row, [...(rows.get(row) ?? []), ...own]);
 	}
 	return rows;
 }

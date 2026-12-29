@@ -24,10 +24,8 @@ export type EntryMark = { entry: number; text: string };
 /** The marks of one kind that a row of the tree shows, as reported. */
 export type EntryMarkRow = {
 	/**
-	 * The conversation of the row's branch, not necessarily the one the tree was opened on. A row that is, or stands for,
-	 * the current tip gives the tree's own conversation; a row that stands for another branch tip (its own entry, or one
-	 * hidden below it) gives that tip's; any other row gives the one that owns its entry, or the tree's own on the current
-	 * path where the entry has none.
+	 * A conversation whose path contains the first mark's entry, not necessarily the one the tree was opened on: the
+	 * tree's own where that entry is on the current path, otherwise the one that owns it.
 	 */
 	conversation: ConversationKey;
 	marks: readonly EntryMark[];
@@ -42,8 +40,6 @@ export type EntryMarkSet = {
 	marks: readonly EntryMark[];
 	/** The press on a row's button, after the tree has closed. Without it the button is disabled. */
 	open?: (row: EntryMarkRow) => void;
-	/** Show the marks on the tips only, not on an entry that others follow. */
-	tipsOnly?: boolean;
 };
 export type EntryMarkSourceProps = {
 	session: SessionId;
@@ -53,8 +49,8 @@ export type EntryMarkSourceProps = {
 	report: (set: EntryMarkSet | undefined) => void;
 };
 /**
- * Marks on entries, mounted like an action's source. A mark shows on its entry and on the tips of the branches that
- * follow it: the tree works that out, a source names only its own entry.
+ * Marks on entries, mounted like an action's source. A mark shows on one row: that of its own entry, or where the view
+ * has none for it (filtered out, hidden or folded), that of the nearest entry shown above it.
  */
 export type EntryMarker = { id: string; source: ComponentType<EntryMarkSourceProps> };
 export const EntryMarks = plugin.registry<readonly EntryMarker[], readonly EntryMarker[]>("entry-marks", {
