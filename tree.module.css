@@ -28,9 +28,6 @@ div:has(> .browser) {
 .browser {
 	min-height: 0;
 }
-.browser > .list {
-	flex: 0 1 auto;
-}
 .toolbar,
 .foot,
 .meta,
@@ -92,6 +89,7 @@ div:has(> .browser) {
 	outline-offset: -2px;
 }
 .list {
+	flex: 0 1 auto;
 	overflow: auto;
 	overscroll-behavior: contain;
 	scroll-padding-block: 6px;
