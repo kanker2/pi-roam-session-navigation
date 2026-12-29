@@ -4,7 +4,7 @@
 
 - **Continue from here** and **Open as a new session** buttons under the messages of the chat.
 - Other plugins can read the labels of a session, live (`TreeLabels` in `./contract`).
-- Other plugins can put marks on entries (`EntryMarks` in `./contract.web`): shown on the row of their own entry only (or on the nearest entry shown above it, when that entry has no row), with a switch for each kind. A row shows the marks of one kind as one icon with their count; a press calls the kind's `open` with the marks and a conversation whose path contains the entry of the first mark.
+- Other plugins can put marks on entries (`EntryMarks` in `./contract.web`): shown on the row of their own entry only (or on the nearest entry shown above it, when that entry has no row), with a switch for each kind. A row shows the marks of one kind as one icon, with their count when there are several; a press calls the kind's `open` with the marks and a conversation whose path contains the entry of the first mark.
 - Other plugins can add actions to the menu of an entry (`EntryActions` in `./contract.web`), and add a branch of questions and replies (`Tree.branch`).
 
 ### Changed

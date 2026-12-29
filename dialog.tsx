@@ -535,7 +535,9 @@ function Browser(props: BrowserProps) {
 											const on = new Set(shownMarks.get(p.id));
 											const own = marks.filter((mark) => on.has(mark));
 											if (!own.length) return null;
-											const name = `${title} (${own.length}): ${own.map((m) => m.text).join(", ")}`;
+											// The count, only where there is more than one to count.
+											const count = own.length > 1 ? own.length : undefined;
+											const name = `${title}${count ? ` (${count})` : ""}: ${own.map((m) => m.text).join(", ")}`;
 											return (
 												<button
 													key={kind}
@@ -551,7 +553,7 @@ function Browser(props: BrowserProps) {
 													}}
 												>
 													<Icon />
-													<sup>{own.length}</sup>
+													{count ? <sup>{count}</sup> : null}
 												</button>
 											);
 										})}

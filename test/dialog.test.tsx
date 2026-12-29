@@ -257,14 +257,16 @@ function notes(marks: EntryMark[], extra = {}) {
 }
 // The text of the row each button of the marks is in, with the button's name.
 const buttons = () =>
-	[...document.querySelectorAll<HTMLButtonElement>('button[aria-label^="Notes ("]')].map((button) => [
-		button
-			.parentElement!.querySelector("[data-point]")!
-			.textContent!.match(/Question|Common answer|Research|read paper|The finding|Other branch/)?.[0],
-		button.getAttribute("aria-label"),
-	]);
+	[...document.querySelectorAll<HTMLButtonElement>('button[aria-label^="Notes "], button[aria-label^="Notes:"]')].map(
+		(button) => [
+			button
+				.parentElement!.querySelector("[data-point]")!
+				.textContent!.match(/Question|Common answer|Research|read paper|The finding|Other branch/)?.[0],
+			button.getAttribute("aria-label"),
+		],
+	);
 
-it("shows a mark on its own entry only, one button per kind with the count", async (t) => {
+it("shows a mark on its own entry only, one button per kind, with the count of several", async (t) => {
 	const marks = [
 		{ entry: 3, text: "shared" },
 		// An earlier id of a tool step.
@@ -276,11 +278,17 @@ it("shows a mark on its own entry only, one button per kind with the count", asy
 	const { opened, markers } = notes(marks, { tipsOnly: true });
 	const { user, screen } = await render(t, false, rows, [], markers);
 	const own = [
-		["Common answer", "Notes (1): shared"],
-		["Other branch", "Notes (1): side"],
+		["Common answer", "Notes: shared"],
+		["Other branch", "Notes: side"],
 		["read paper", "Notes (2): tool, result"],
 	];
 	assert.deepEqual(buttons(), own);
+	assert.deepEqual(
+		[...document.querySelectorAll('button[aria-label^="Notes "], button[aria-label^="Notes:"]')].map(
+			(b) => b.textContent,
+		),
+		["", "", "2"],
+	);
 	const toggle = screen.getByRole("switch", { name: "Notes" });
 	assert.equal(toggle.textContent, "Notes: 3");
 	await user.click(screen.getByRole("button", { name: "User messages" }));
@@ -306,7 +314,7 @@ it("moves the marks of an entry without a row up, with a conversation that has t
 	// Folded, and left out by the outline: the branch's mark climbs to where it leaves.
 	const climbed = [
 		["Common answer", "Notes (2): side, shared"],
-		["The finding", "Notes (1): finding"],
+		["The finding", "Notes: finding"],
 	];
 	await user.click(screen.getByLabelText("Collapse branches"));
 	assert.deepEqual(buttons(), climbed);
@@ -320,10 +328,10 @@ it("moves the marks of an entry without a row up, with a conversation that has t
 	await user.click(screen.getByRole("button", { name: "User messages" }));
 	assert.deepEqual(buttons(), [
 		["Question", "Notes (2): side, shared"],
-		["Research", "Notes (1): finding"],
+		["Research", "Notes: finding"],
 	]);
 	await press("Notes (2): side, shared");
-	await press("Notes (1): finding");
+	await press("Notes: finding");
 	assert.deepEqual(
 		opened.map((row) => row.conversation),
 		[side, side, source],

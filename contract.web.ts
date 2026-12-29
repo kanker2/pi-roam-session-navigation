@@ -32,7 +32,7 @@ export type EntryMarkRow = {
 };
 /**
  * One kind of mark: `title` names its switch in the tree, shown as it is. A row shows its marks of one kind as one
- * button, the icon with their count.
+ * button: the icon, with their count when there are several.
  */
 export type EntryMarkSet = {
 	title: string;
