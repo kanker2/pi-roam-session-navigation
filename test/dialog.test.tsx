@@ -17,6 +17,8 @@ import {
 import { type Destination, TreeDialog } from "../dialog.tsx";
 import web, { isCommand } from "../web.tsx";
 
+// Never give an element to assert.equal: when it fails, Node prints the whole page through it, and takes gigabytes of
+// memory (Pi Roam docs, testing.md). Compare text, or `===` in assert.ok.
 const session = ids.session("s");
 const source = ids.conversation("1");
 const side = ids.conversation("2");
@@ -99,7 +101,7 @@ async function render(
 	assert.ok(page.screen.getByText("Other branch"));
 	const full = page.screen.getByRole("switch", { name: "Full tree" });
 	await page.user.click(full);
-	assert.equal(page.screen.queryByText("Other branch"), null);
+	assert.ok(!page.screen.queryByText("Other branch"));
 	await page.user.click(full);
 	return { ...page, asked, went };
 }
@@ -114,14 +116,14 @@ const items = ({ screen }: Page) => screen.getAllByRole("menuitem").map((e) => e
 it("filters, folds and jumps to an answer of another branch, offering to summarize the one left", async (t) => {
 	const page = await render(t, true);
 	const { user, screen, asked, went } = page;
-	assert.equal(screen.queryByText(/read/), null);
+	assert.ok(!screen.queryByText(/read/));
 	await user.click(screen.getByLabelText("Collapse branches"));
-	assert.equal(screen.queryByText("Other branch"), null);
+	assert.ok(!screen.queryByText("Other branch"));
 	await user.click(screen.getByLabelText("Expand branches"));
 	await user.click(screen.getByRole("button", { name: "All entries" }));
 	assert.ok(screen.getByText("read paper.md → pages"));
 	await user.type(screen.getByRole("searchbox"), "return");
-	assert.equal(screen.queryByText("The finding"), null);
+	assert.ok(!screen.queryByText("The finding"));
 	await pick(page, screen.getByText("Other branch"), "Continue from here");
 	assert.deepEqual(asked, [{ source, tip: 8, target: 9 }]);
 	assert.deepEqual(went[0]?.offer, { session, conversation: source, after: 3, through: 8 });
@@ -170,7 +172,7 @@ it("shows another plugin's action, and a menu without Configure only where it of
 	assert.deepEqual(ran, [3]);
 	await user.click(screen.getByText("Question"));
 	assert.ok(await screen.findByRole("dialog"));
-	assert.equal(screen.queryByRole("menu"), null);
+	assert.ok(!screen.queryByRole("menu"));
 });
 
 it("shows a whole entry in a window of its own", async (t) => {
@@ -179,7 +181,7 @@ it("shows a whole entry in a window of its own", async (t) => {
 	await pick(page, screen.getByText("Common answer"), "Preview");
 	assert.ok(await screen.findByRole("dialog"));
 	await user.click(screen.getByRole("button", { name: "Close" }));
-	assert.equal(screen.queryByRole("dialog"), null);
+	assert.ok(!screen.queryByRole("dialog"));
 	assert.deepEqual(asked, []);
 });
 
@@ -232,8 +234,8 @@ it("only previews without Configure", async (t) => {
 	const { user, screen } = await render(t, false);
 	await user.click(screen.getByText("Common answer"));
 	assert.ok(await screen.findByRole("dialog"));
-	assert.equal(screen.queryByRole("menu"), null);
-	assert.equal(screen.queryByLabelText("Label this point"), null);
+	assert.ok(!screen.queryByRole("menu"));
+	assert.ok(!screen.queryByLabelText("Label this point"));
 });
 
 it("leaves prompts and chips alone unless the entire composer is the command", () => {
@@ -285,7 +287,7 @@ it("shows a mark on its own entry only, one button per kind with the count", asy
 	assert.equal(toggle.textContent, "Notes: 3");
 	await user.click(screen.getByRole("button", { name: "User messages" }));
 	await user.click(toggle);
-	assert.equal(screen.queryByText("Research"), null);
+	assert.ok(!screen.queryByText("Research"));
 	assert.deepEqual(buttons(), own);
 	for (const name of own.map(([, name]) => name!)) await user.click(screen.getByRole("button", { name }));
 	assert.deepEqual(
