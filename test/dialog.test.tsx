@@ -5,7 +5,13 @@ import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { useEffect } from "react";
 import { type Jump, type Row, Tree } from "../contract.ts";
-import { type EntryAction, EntryActions } from "../contract.web.ts";
+import {
+	type EntryAction,
+	EntryActions,
+	type EntryMarker,
+	type EntryMarkSourceProps,
+	EntryMarks,
+} from "../contract.web.ts";
 import { type Destination, TreeDialog } from "../dialog.tsx";
 import web, { isCommand } from "../web.tsx";
 
@@ -21,7 +27,13 @@ const rows: Row[] = [
 	{ id: 8, role: "answer", text: "The finding" },
 	{ id: 9, role: "answer", text: "Other branch", label: "Return here" },
 ];
-async function render(t: TestContext, editable: boolean, data = rows, extra: EntryAction[] = []) {
+async function render(
+	t: TestContext,
+	editable: boolean,
+	data = rows,
+	extra: EntryAction[] = [],
+	marks: EntryMarker[] = [],
+) {
 	const asked: Jump[] = [];
 	const went: Destination[] = [];
 	const page = await pageStandIns(
@@ -65,7 +77,13 @@ async function render(t: TestContext, editable: boolean, data = rows, extra: Ent
 			builtIns: ["things", "transcript", "mentions", "preferences", "commands"],
 			facets: [
 				{ name: "session.tree", facet: web },
-				{ name: "test.actions", facet: defineFacet((_host, self) => self.contribute(EntryActions, extra)) },
+				{
+					name: "test.actions",
+					facet: defineFacet((_host, self) => {
+						self.contribute(EntryActions, extra);
+						self.contribute(EntryMarks, marks);
+					}),
+				},
 			],
 		},
 		ctx,
@@ -220,4 +238,33 @@ it("leaves prompts and chips alone unless the entire composer is the command", (
 	assert.ok(isCommand(["/tree "]));
 	for (const draft of [["/treehouse"], ["about /tree"], ["/tree path"], ["/tree", {}], []])
 		assert.equal(isCommand(draft), false);
+});
+
+it("shows another plugin's marks on their entry and on the tips that follow it", async (t) => {
+	let opened = 0;
+	function Notes({ report }: EntryMarkSourceProps) {
+		useEffect(() => {
+			report({
+				title: "Notes",
+				icon: () => null,
+				marks: [
+					{ entry: 3, text: "shared note", open: () => opened++ },
+					// An earlier id of a tool step, which only the current branch passes.
+					{ entry: 6, text: "tool note" },
+				],
+			});
+			return () => report(undefined);
+		}, [report]);
+		return null;
+	}
+	const { user, screen } = await render(t, false, rows, [], [{ id: "test.notes", source: Notes }]);
+	const shared = () => screen.getAllByRole("button", { name: "shared note" });
+	// Entry 3 and the tips of both branches; the tool step and the tip after it.
+	await screen.findAllByRole("button", { name: "shared note" });
+	assert.equal(shared().length, 3);
+	assert.equal(screen.getAllByRole("button", { name: "tool note" }).length, 2);
+	await user.click(screen.getByRole("switch", { name: "Notes" }));
+	assert.equal(screen.queryByText("Research"), null);
+	await user.click(shared()[0]!);
+	assert.equal(opened, 1);
 });

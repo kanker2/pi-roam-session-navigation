@@ -18,12 +18,16 @@ export type Model = {
 	tips: Set<number>;
 	active: Set<number>;
 	hidden: Set<number>;
+	/** The entries other plugins marked, by the id of their kind of mark. */
+	marked?: ReadonlyMap<string, ReadonlySet<number>>;
 };
 /** The views of the selector. Branch tips and labels are switches that take its place. */
 export const filters = ["users", "messages", "all"] as const;
 export const extras = ["labeled", "tips"] as const;
 export type Extra = (typeof extras)[number];
-export type Filter = (typeof filters)[number] | Extra;
+/** A switch: a built-in one, or the one of a kind of mark. */
+export type Switch = Extra | `mark:${string}`;
+export type Filter = (typeof filters)[number] | Switch;
 
 // Snapshot the tips first: a long session can take several pages to load, and
 // another person's send midway must not silently change where our jump starts.
@@ -93,7 +97,9 @@ export const branchTip = (model: Model, point: Point) => follow(model, point, ()
 /** The last entry of what a prompt led to, before the next prompt. */
 export const turnEnd = (model: Model, point: Point) => follow(model, point, (next) => next.role === "user");
 
-export function matches(point: Point, filter: Filter, model: Model) {
+export function matches(point: Point, filter: Filter, model: Model): boolean {
+	if (filter.startsWith("mark:")) return !!model.marked?.get(filter.slice(5))?.has(point.id);
+	const marked = () => [...(model.marked?.values() ?? [])].some((set) => set.has(point.id));
 	switch (filter) {
 		case "all":
 			return true;
@@ -107,8 +113,11 @@ export function matches(point: Point, filter: Filter, model: Model) {
 			return (
 				!!point.label ||
 				model.tips.has(point.id) ||
+				marked() ||
 				["start", "user", "answer", "summary", "context"].includes(point.role)
 			);
+		default:
+			return false;
 	}
 }
 
@@ -252,4 +261,36 @@ export function leftBehind(model: Model, entry: Point) {
 /** A tool call or result that isn't paired with the other: nothing can go on from it. */
 export function incomplete(point: Point) {
 	return (point.role === "tool" || point.role === "result") && !point.includes;
+}
+
+/** The point that stands for entry `id`: itself, or the tool step that includes it. */
+export function pointOf(model: Model, id: number) {
+	if (!model.hidden.has(id)) return model.points.get(id);
+	return [...model.points.values()].find((p) => p.includes?.includes(id));
+}
+
+/**
+ * What each row shows: the marks of its own entry and, on the row of a branch's tip, those of every entry that leads to
+ * it. `ends` are the rows that stand for a tip; `shown` says which entries have a row.
+ */
+export function placeMarks<T>(
+	model: Model,
+	marks: ReadonlyMap<number, T[]>,
+	ends: ReadonlySet<number>,
+	shown: (id: number) => boolean,
+) {
+	const rows = new Map<number, Set<T>>();
+	const put = (row: number, from: number) => {
+		for (const mark of marks.get(from) ?? []) rows.set(row, (rows.get(row) ?? new Set()).add(mark));
+	};
+	for (const id of marks.keys()) if (shown(id)) put(id, id);
+	// The start point is its own parent: stop there.
+	const up = (id: number) => (id ? model.points.get(id)?.parent : undefined);
+	for (const tip of new Set([...model.tips, ...ends])) {
+		let row: number | undefined = tip;
+		while (row !== undefined && !shown(row)) row = up(row);
+		if (row === undefined) continue;
+		for (let id: number | undefined = tip; id !== undefined; id = up(id)) put(row, id);
+	}
+	return rows;
 }

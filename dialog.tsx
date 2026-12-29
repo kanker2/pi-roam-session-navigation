@@ -26,6 +26,7 @@ import {
 	useRegistry,
 } from "@earendil-works/pi-roam/v1/web";
 import {
+	type ComponentType,
 	cloneElement,
 	type Dispatch,
 	type KeyboardEvent,
@@ -40,13 +41,22 @@ import {
 	useState,
 } from "react";
 import { type Draft, LABEL_MAX, Tree } from "./contract.ts";
-import { type EntryAction, EntryActions, type EntryOffer, type EntrySourceProps } from "./contract.web.ts";
+import {
+	type EntryAction,
+	EntryActions,
+	type EntryMark,
+	type EntryMarker,
+	type EntryMarkSet,
+	type EntryMarkSourceProps,
+	EntryMarks,
+	type EntryOffer,
+	type EntrySourceProps,
+} from "./contract.web.ts";
 import { useFork } from "./fork.ts";
 import { messages } from "./messages.ts";
 import styles from "./tree.module.css";
 import {
 	type Editor,
-	type Extra,
 	extras,
 	type Filter,
 	filters,
@@ -58,7 +68,10 @@ import {
 	type Model,
 	matches,
 	type Point,
+	placeMarks,
+	pointOf,
 	type Reader,
+	type Switch,
 	turnEnd,
 } from "./tree.ts";
 
@@ -82,20 +95,28 @@ export function TreeDialog(props: Props) {
 	return <Loaded {...props} read={hold.held.can.read} edit={hold.held.can.configure} />;
 }
 
-type Offers = ReadonlyMap<string, (entry: number) => EntryOffer | null>;
+type Offers = ReadonlyMap<string, NonNullable<Parameters<EntrySourceProps["report"]>[0]>>;
+type MarkSets = ReadonlyMap<string, EntryMarkSet>;
 const NO_ACTIONS: readonly EntryAction[] = [];
+const NO_MARKERS: readonly EntryMarker[] = [];
 
-// One mounted source of other plugins' menu items.
-function Source({
-	action: { id, source: Component },
+// One mounted source of another plugin: what it reports is kept under its id.
+function Source<T, W extends object>({
+	id,
+	component: Component,
 	set,
-	...where
-}: Omit<EntrySourceProps, "report"> & { action: EntryAction; set: Dispatch<SetStateAction<Offers>> }) {
-	const report = useCallback<EntrySourceProps["report"]>(
-		(offer) =>
+	where,
+}: {
+	id: string;
+	component: ComponentType<W & { report: (value: T | undefined) => void }>;
+	set: Dispatch<SetStateAction<ReadonlyMap<string, T>>>;
+	where: W;
+}) {
+	const report = useCallback(
+		(value: T | undefined) =>
 			set((all) => {
 				const next = new Map(all);
-				if (offer) next.set(id, offer);
+				if (value) next.set(id, value);
 				else next.delete(id);
 				return next;
 			}),
@@ -107,6 +128,8 @@ function Source({
 function Loaded(props: Ready) {
 	const actions = useRegistry(EntryActions) ?? NO_ACTIONS;
 	const [offers, setOffers] = useState<Offers>(new Map());
+	const markers = useRegistry(EntryMarks) ?? NO_MARKERS;
+	const [markSets, setMarkSets] = useState<MarkSets>(new Map());
 	const { source, read } = props;
 	const { t } = useMessages(messages);
 	const [version, refresh] = useState(0);
@@ -142,12 +165,29 @@ function Loaded(props: Ready) {
 		setModel({ ...model!, points });
 	}
 	const offered = (entry: number) => actions.flatMap(({ id }) => offers.get(id)?.(entry) ?? []);
+	const where = { session: props.session, conversation: source };
 	return (
 		<>
-			{actions.map((action) => (
-				<Source key={action.id} action={action} set={setOffers} session={props.session} conversation={source} />
+			{actions.map(({ id, source: component }) => (
+				<Source key={id} id={id} component={component} set={setOffers} where={where} />
 			))}
-			<Browser {...props} model={model} reload={reload} saveLabel={saveLabel} offered={offered} />
+			{markers.map(({ id, source: component }) => (
+				<Source<EntryMarkSet, Omit<EntryMarkSourceProps, "report">>
+					key={`mark:${id}`}
+					id={id}
+					component={component}
+					set={setMarkSets}
+					where={where}
+				/>
+			))}
+			<Browser
+				{...props}
+				model={model}
+				reload={reload}
+				saveLabel={saveLabel}
+				offered={offered}
+				markSets={markSets}
+			/>
 		</>
 	);
 }
@@ -157,10 +197,26 @@ type BrowserProps = Ready & {
 	reload: () => void;
 	saveLabel: (point: Point, label: string) => void;
 	offered: (entry: number) => EntryOffer[];
+	markSets: MarkSets;
 };
 
+type Placed = EntryMark & { kind: string; icon: ComponentType };
+
 function Browser(props: BrowserProps) {
-	const { model, reload } = props;
+	const { reload, markSets } = props;
+	// The model with the marks on the points that stand for their entries.
+	const [model, marks] = useMemo(() => {
+		const marks = new Map<number, Placed[]>();
+		const marked = new Map<string, Set<number>>();
+		for (const [kind, set] of markSets)
+			for (const mark of set.marks) {
+				const id = pointOf(props.model, mark.entry)?.id;
+				if (id === undefined) continue;
+				marks.set(id, [...(marks.get(id) ?? []), { ...mark, kind, icon: set.icon }]);
+				marked.set(kind, (marked.get(kind) ?? new Set()).add(id));
+			}
+		return [{ ...props.model, marked }, marks] as const;
+	}, [props.model, markSets]);
 	const { t } = useMessages(messages);
 	const tone = useTone();
 	const [filter, setFilter] = useState<Filter>("messages");
@@ -179,7 +235,7 @@ function Browser(props: BrowserProps) {
 	const [selected, select] = useState<number>();
 	const [cursor, setCursor] = useState(model.tip);
 	// Switches that are on take the selector's place; with both, either kind shows.
-	const [only, setOnly] = useState<Extra[]>([]);
+	const [only, setOnly] = useState<Switch[]>([]);
 	const rows = useMemo(
 		() => lines(view, only.length ? only : filter, search, folded),
 		[view, filter, only, search, folded],
@@ -190,7 +246,7 @@ function Browser(props: BrowserProps) {
 		() => new Set(lines(view, filter, "", new Set()).flatMap((l) => (l.end ? [l.point.id] : []))),
 		[view, filter],
 	);
-	const count = (extra: Extra) =>
+	const count = (extra: Switch) =>
 		[...view.points.values()].filter((p) => !view.hidden.has(p.id) && matches(p, extra, view)).length;
 	// A hidden cursor (the tip, when only prompts show) falls back to its closest visible ancestor.
 	const shown = new Map(rows.map((r, i) => [r.point.id, i]));
@@ -200,6 +256,25 @@ function Browser(props: BrowserProps) {
 		while (near && !shown.has(near.id)) near = near.id ? model.points.get(near.parent) : undefined;
 		return near && shown.get(near.id);
 	}
+	const shownMarks = placeMarks(view, marks, new Set([...ends, ...model.tips]), (id) => shown.has(id));
+	// A kind of mark that went away takes its switch with it.
+	useEffect(() => {
+		setOnly((on) => {
+			const next = on.filter((x) => !x.startsWith("mark:") || markSets.has(x.slice(5)));
+			return next.length === on.length ? on : next;
+		});
+	}, [markSets]);
+	const switches = [
+		...extras
+			// The outline has one branch, so one tip: only the tree offers them.
+			.filter((extra) => mode === "tree" || extra !== "tips")
+			.map((extra) => ({
+				key: extra as Switch,
+				name: t(extra),
+				short: t(extra === "tips" ? "tipsShort" : "labeled"),
+			})),
+		...[...markSets].map(([kind, { title }]) => ({ key: `mark:${kind}` as const, name: title, short: title })),
+	];
 	const index = visible(cursor ?? -1) ?? 0;
 	const here = rows[index]?.point;
 	const current = useRef<HTMLButtonElement>(null);
@@ -234,7 +309,7 @@ function Browser(props: BrowserProps) {
 		setCursor(model.tip);
 		setFolded(new Set());
 	}
-	function flip(extra: Extra) {
+	function flip(extra: Switch) {
 		setOnly(only.includes(extra) ? only.filter((x) => x !== extra) : [...only, extra]);
 		setCursor(model.tip);
 		setFolded(new Set());
@@ -453,6 +528,25 @@ function Browser(props: BrowserProps) {
 										</button>
 									}
 								/>
+								{naming === p.id
+									? null
+									: [...(shownMarks.get(p.id) ?? [])].map(({ kind, icon: Icon, text, open, entry }) => (
+											<button
+												key={`${kind}:${entry}:${text}`}
+												type="button"
+												className={styles.mark}
+												title={text}
+												aria-label={text}
+												disabled={!open}
+												onClick={() => {
+													props.onClose();
+													open?.();
+												}}
+											>
+												<Icon />
+												<span className={styles.markText}>{text}</span>
+											</button>
+										))}
 								{props.edit && p.id !== 0 && naming !== p.id ? (
 									<button
 										type="button"
@@ -477,29 +571,26 @@ function Browser(props: BrowserProps) {
 			<div className={styles.controls}>
 				<div className={styles.column}>
 					<div className={styles.extras}>
-						{/* The outline has one branch, so one tip: only the tree offers them. */}
-						{extras
-							.filter((extra) => mode === "tree" || extra !== "tips")
-							.map((extra) => {
-								const on = only.includes(extra);
-								const n = count(extra);
-								return (
-									<button
-										key={extra}
-										type="button"
-										role="switch"
-										className={styles.extra}
-										aria-checked={on}
-										aria-label={t(extra)}
-										title={t(extra)}
-										disabled={!on && !n}
-										onClick={() => flip(extra)}
-									>
-										<span className={styles.track} />
-										{t(extra === "tips" ? "tipsShort" : "labeled")}: {n}
-									</button>
-								);
-							})}
+						{switches.map(({ key, name, short }) => {
+							const on = only.includes(key);
+							const n = count(key);
+							return (
+								<button
+									key={key}
+									type="button"
+									role="switch"
+									className={styles.extra}
+									aria-checked={on}
+									aria-label={name}
+									title={name}
+									disabled={!on && !n}
+									onClick={() => flip(key)}
+								>
+									<span className={styles.track} />
+									{short}: {n}
+								</button>
+							);
+						})}
 					</div>
 					<fieldset className={styles.views} data-off={only.length ? "" : undefined}>
 						<legend className={styles.hidden}>{t("filter")}</legend>

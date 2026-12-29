@@ -27,7 +27,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { BranchSummary, Moved } from "./contract.ts";
-import { EntryActions } from "./contract.web.ts";
+import { EntryActions, EntryMarks } from "./contract.web.ts";
 import { TreeDialog } from "./dialog.tsx";
 import { MessageButtons } from "./message-buttons.tsx";
 import { messages } from "./messages.ts";
@@ -41,6 +41,7 @@ const Showing = web.pageSlot<Place | undefined>("showing", { initial: undefined 
 
 export default defineFacet((host, self) => {
 	host.serve(EntryActions, { compose: (table) => table.flatMap(({ value }) => value) });
+	host.serve(EntryMarks, { compose: (table) => table.flatMap(({ value }) => value) });
 	self.contribute(Translations, messages.translations);
 	command(self, openTree);
 	composerPart(self, { slot: "controls", part: web.id("button"), component: TreeButton });

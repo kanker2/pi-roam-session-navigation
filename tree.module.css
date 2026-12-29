@@ -662,3 +662,38 @@ div:has(> .browser) {
 .underAnswer {
 	display: contents;
 }
+
+/* A mark another plugin puts on an entry: its icon and a short text. */
+.mark {
+	flex: none;
+	align-self: center;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	max-width: 10em;
+	padding: 2px 6px;
+	border: 0;
+	border-radius: 5px;
+	background: var(--hover);
+	color: var(--blue);
+	font-size: 11px;
+	cursor: pointer;
+}
+.mark:disabled {
+	cursor: default;
+}
+.mark svg {
+	width: 14px;
+	height: 14px;
+	flex: none;
+}
+.markText {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+@media (max-width: 600px) {
+	.markText {
+		display: none;
+	}
+}

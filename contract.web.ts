@@ -19,6 +19,26 @@ export type EntrySourceProps = {
 };
 /** A source is mounted once while the tree is open and draws nothing, so it may use hooks to check access. */
 export type EntryAction = { id: string; source: ComponentType<EntrySourceProps> };
+/** One mark on an entry (an id as in `EntrySourceProps`, or any id of a tool step). `open` runs after the tree has closed. */
+export type EntryMark = { entry: number; text: string; open?: () => void };
+/** One kind of mark: `title` names its switch in the tree, shown as it is. */
+export type EntryMarkSet = { title: string; icon: ComponentType; marks: readonly EntryMark[] };
+export type EntryMarkSourceProps = {
+	session: SessionId;
+	/** The conversation the tree was opened on. */
+	conversation: ConversationKey;
+	/** Like `EntrySourceProps.report`: from an effect, again on every change, and `undefined` on cleanup. */
+	report: (set: EntryMarkSet | undefined) => void;
+};
+/**
+ * Marks on entries, mounted like an action's source. A mark shows on its entry and on the tips of the branches that
+ * follow it: the tree works that out, a source names only its own entry.
+ */
+export type EntryMarker = { id: string; source: ComponentType<EntryMarkSourceProps> };
+export const EntryMarks = plugin.registry<readonly EntryMarker[], readonly EntryMarker[]>("entry-marks", {
+	version: 1,
+});
+
 export const EntryActions = plugin.registry<readonly EntryAction[], readonly EntryAction[]>("entry-actions", {
 	version: 1,
 });
