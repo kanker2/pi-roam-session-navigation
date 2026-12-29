@@ -352,27 +352,24 @@ div:has(> .browser) {
 	font-size: 12px;
 	white-space: nowrap;
 }
-/* Below the list: what shows on the left, how it shows on the right. */
+/* Below the list: what shows and "Show current", then every switch on one line. */
 .controls {
 	display: flex;
-	flex-wrap: wrap;
-	justify-content: space-between;
-	align-items: flex-start;
-	gap: 8px 12px;
-}
-.column {
-	display: flex;
 	flex-direction: column;
-	align-items: flex-start;
 	gap: 8px;
 }
-.column:last-child {
-	align-items: flex-end;
-	margin-left: auto;
-}
+.filters,
 .extras {
 	display: flex;
-	gap: 12px;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 12px;
+}
+.filters {
+	justify-content: space-between;
+}
+.modes {
+	margin-left: auto;
 }
 .modes,
 .extra {
@@ -401,10 +398,10 @@ div:has(> .browser) {
 	height: 14px;
 }
 /* "Show current" is the shared Button: as small as the legend, like its neighbours. */
-.controls .column > button:not([role]) {
+.filters > button {
 	font-size: 11px;
 }
-.controls .column > button:not([role]) svg {
+.filters > button svg {
 	width: 14px;
 	height: 14px;
 }
@@ -627,6 +624,28 @@ div:has(> .browser) {
 	.when {
 		white-space: normal;
 		text-align: right;
+	}
+	/* The switches stay on one line: smaller, and "Mode:" is left to the accessible name. */
+	.extras {
+		column-gap: 6px;
+	}
+	.modes,
+	.extra {
+		gap: 4px;
+	}
+	.modes > span:first-child {
+		display: none;
+	}
+	.track {
+		width: 26px;
+		height: 15px;
+	}
+	.track::after {
+		width: 11px;
+		height: 11px;
+	}
+	[aria-checked="true"] .track::after {
+		transform: translateX(11px);
 	}
 }
 .window {

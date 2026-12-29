@@ -754,29 +754,7 @@ function Browser(props: BrowserProps) {
 				/>
 			)}
 			<div className={styles.controls}>
-				<div className={styles.column}>
-					<div className={styles.extras}>
-						{switches.map(({ key, name, short }) => {
-							const on = only.includes(key);
-							const n = count(key);
-							return (
-								<button
-									key={key}
-									type="button"
-									role="switch"
-									className={styles.extra}
-									aria-checked={on}
-									aria-label={name}
-									title={name}
-									disabled={!on && !n}
-									onClick={() => flip(key)}
-								>
-									<span className={styles.track} />
-									{short}: {n}
-								</button>
-							);
-						})}
-					</div>
+				<div className={styles.filters}>
 					<fieldset className={styles.views} data-off={only.length ? "" : undefined}>
 						<legend className={styles.hidden}>{t("filter")}</legend>
 						{filters.map((f) => (
@@ -794,11 +772,31 @@ function Browser(props: BrowserProps) {
 							</button>
 						))}
 					</fieldset>
-				</div>
-				<div className={styles.column}>
 					<Button hierarchy="tertiary" density="compact" onClick={home} iconStart={<CallSplitIcon />}>
 						{t("locate")}
 					</Button>
+				</div>
+				<div className={styles.extras}>
+					{switches.map(({ key, name, short }) => {
+						const on = only.includes(key);
+						const n = count(key);
+						return (
+							<button
+								key={key}
+								type="button"
+								role="switch"
+								className={styles.extra}
+								aria-checked={on}
+								aria-label={name}
+								title={name}
+								disabled={!on && !n}
+								onClick={() => flip(key)}
+							>
+								<span className={styles.track} />
+								{short}: {n}
+							</button>
+						);
+					})}
 					<button
 						type="button"
 						role="switch"
