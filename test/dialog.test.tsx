@@ -226,6 +226,12 @@ it("is used with the keyboard: rows, their menu and label, and typing to search"
 	await user.keyboard("{ArrowDown}");
 	assert.match(focused().textContent!, /Question/);
 	assert.ok(!screen.queryByRole("menu"), "an arrow opened the menu");
+	await user.keyboard("{ArrowDown}");
+	assert.match(focused().textContent!, /Common answer/);
+	await user.keyboard("{ArrowLeft}");
+	assert.ok(!screen.queryByText("Other branch"), "not folded");
+	await user.keyboard("{ArrowRight}");
+	assert.ok(screen.queryByText("Other branch"), "not unfolded");
 	await user.keyboard("{End}{PageUp}{ArrowDown}");
 	const at = focused();
 	await user.keyboard("{Enter}");
