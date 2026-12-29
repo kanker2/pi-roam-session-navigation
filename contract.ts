@@ -86,6 +86,19 @@ export const Tree = plugin.remote("tree", {
 });
 
 /**
+ * The labels of a session's entries, live, for other plugins to read. A tool step's label may be on any of its entries.
+ * Apart from `Tree`, so that its version moves only when this changes.
+ */
+export const TreeLabels = plugin.remote("labels", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	state: { labels: arr(obj({ entry: Entry, label: Label })) },
+	ticks: { read: { gives: ["labels"] } },
+});
+
+/**
  * The server's part of "Open as a new session": it carries the chat from one session's worker to the other's, as the
  * person. Through the browser it could not: a browser's message to the server stops at 1 MiB.
  */

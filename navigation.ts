@@ -13,6 +13,7 @@ import {
 	type Harness,
 	InboxDoc,
 	LiveDoc,
+	type Observer,
 	type Tx,
 } from "@earendil-works/pi-roam/v1/worker";
 import { type Branch, BranchSummary, type Jump, Moved } from "./contract.ts";
@@ -87,6 +88,16 @@ export async function page(harness: Harness, id: ConversationId, after: number, 
 export function preview(harness: Harness, id: number, ctx: Context) {
 	return harness.commit(async (tx) => previewText(tx, await point(tx, id)), ctx);
 }
+/** Follows the labels; the document is made first, since one that is absent can't be watched. */
+export async function observeLabels(
+	harness: Harness,
+	observer: Observer<Readonly<{ labels: Record<string, string> }>>,
+	ctx: Context,
+) {
+	await harness.commit(async (tx) => void (await tx.doc(Labels)), ctx);
+	return harness.observeDoc(Labels, observer, ctx);
+}
+
 export function label(harness: Harness, id: number, value: string, ctx: Context) {
 	return harness.commit(async (tx) => {
 		await point(tx, id);

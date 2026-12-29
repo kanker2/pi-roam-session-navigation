@@ -2,7 +2,7 @@ import { type Context, defineFacet, invalid, until, withTicks } from "@earendil-
 import { conversationId, conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { admitBySessionAccess, type EntryRecord, type ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
 import { HarnessPlugins, SessionHarness } from "@earendil-works/pi-roam/v1/worker/harness";
-import { Tree } from "./contract.ts";
+import { Tree, TreeLabels } from "./contract.ts";
 import { copyFolder } from "./files.ts";
 import { messages } from "./messages.ts";
 import {
@@ -13,6 +13,7 @@ import {
 	label,
 	navigate,
 	note,
+	observeLabels,
 	page,
 	preview,
 	refused,
@@ -22,6 +23,19 @@ import { sessionTreePlugin as plugin } from "./plugin.ts";
 import { SummaryTask } from "./summary.ts";
 
 export default defineFacet((host, self) => {
+	host.serve(
+		TreeLabels,
+		(_params, _principal, _admitted, object) => {
+			const doc = object.follow(object.registry(SessionHarness), (h, observer, ctx) =>
+				observeLabels(h.durable, observer, ctx),
+			);
+			const list = object.derive([doc], ([{ labels }]) =>
+				Object.entries(labels).map(([entry, label]) => ({ entry: Number(entry), label })),
+			);
+			return { labels: () => list };
+		},
+		{ admit: admitBySessionAccess(TreeLabels) },
+	);
 	self.contribute(HarnessPlugins, [{ name: plugin.id("tasks"), tasks: [SummaryTask] }]);
 	// One worker per session. Serialize jumps across people and devices as well as
 	// double-clicks, but never block reads or hold a transaction over a model call.

@@ -20,7 +20,19 @@ import {
 } from "@earendil-works/pi-roam/v1/worker";
 import { BranchSummary } from "../contract.ts";
 import { copyFolder } from "../files.ts";
-import { branch, branches, copy, fill, label, navigate, note, page, preview, summarizeBranch } from "../navigation.ts";
+import {
+	branch,
+	branches,
+	copy,
+	fill,
+	label,
+	navigate,
+	note,
+	observeLabels,
+	page,
+	preview,
+	summarizeBranch,
+} from "../navigation.ts";
 import { SummaryTask } from "../summary.ts";
 
 const now = 1234;
@@ -188,6 +200,10 @@ it("supports a plain rewind, prompt editing (including root), labels and tip res
 	const a = await assistant(root, "first answer");
 	const u = await user(root, "again");
 	const b = await assistant(root, "second answer");
+	// Followed from before the first label: the document is made.
+	const seen = await observeLabels(h, { advance() {}, end() {} }, ctx);
+	assert.deepEqual(seen?.value, { labels: {} });
+	seen?.detach();
 	await label(h, a.id, " milestone ", ctx);
 	const rows = await page(h, root.id, 0, b.id, ctx);
 	assert.equal(rows[1]?.label, "milestone");
